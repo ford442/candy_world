@@ -140,8 +140,8 @@ export const GENERATIVE_PATCHES: ReadonlyArray<readonly [number, PatchSpec]> =
 // ---------------------------------------------------------------------------
 
 /**
- * The planted instruments' slots, the first four of PATCH_RANGE.free (the rest stay free for
- * slice C's bass roots and arp vines). They live here, with the generative patches, because both
+ * The planted instruments' slots, the first six of PATCH_RANGE.free (slice B's chime, kick, snare
+ * and hat, slice C's bass root and arp vine; the rest stay free). They live here, with the generative patches, because both
  * are written by the same `GardenAudioEngine.create({ patches })` call; the garden sequencer
  * (`audio/garden/`) only plays them.
  */
@@ -150,6 +150,8 @@ export const GARDEN_PATCH = {
     kick: PATCH_RANGE.free.first + 1,
     snare: PATCH_RANGE.free.first + 2,
     hat: PATCH_RANGE.free.first + 3,
+    bass: PATCH_RANGE.free.first + 4,
+    arp: PATCH_RANGE.free.first + 5,
 } as const;
 
 export type GardenInstrument = keyof typeof GARDEN_PATCH;
@@ -220,6 +222,43 @@ export const GARDEN_PATCHES: ReadonlyArray<readonly [number, PatchSpec]> = [
             cutoff: 7500,
             resonance: 0.1,
             reverbSend: 0.12,
+        },
+    ],
+    // bass root: a round triangle, filtered low, that ducks under a planted kick
+    [
+        GARDEN_PATCH.bass,
+        {
+            wave: DspWave.Triangle,
+            gain: 0.3,
+            attack: 0.012,
+            decay: 0.7,
+            sustain: 0.65,
+            release: 0.14,
+            filterMode: DspFilter.Lowpass,
+            cutoff: 420,
+            resonance: 0.2,
+            filterEnv: 1.2,
+            reverbSend: 0.05,
+        },
+    ],
+    // arp vine: a detuned square pluck whose filter snaps open and closes on each note
+    [
+        GARDEN_PATCH.arp,
+        {
+            wave: DspWave.Square,
+            gain: 0.15,
+            attack: 0.002,
+            decay: 0.24,
+            sustain: 0,
+            release: 0.08,
+            detune: 7,
+            osc2Mix: 0.4,
+            filterMode: DspFilter.Lowpass,
+            cutoff: 1500,
+            resonance: 0.3,
+            filterEnv: 1.8,
+            keyTrack: 0.5,
+            reverbSend: 0.3,
         },
     ],
 ];

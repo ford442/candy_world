@@ -48,6 +48,8 @@ export const SUPPORTED_EXPORT_TYPES = new Set<string>([
     'music_stone',
     'chime_tulip',
     'drum_puffball',
+    'bass_root',
+    'arp_vine',
     'cave',
     'gem_canopy_tree',
     'glass_mushroom',
@@ -94,7 +96,9 @@ export function inferCategory(type: string): string {
         type === 'portamento_pine' ||
         type === 'cymbal_dandelion' ||
         type === 'chime_tulip' ||
-        type === 'drum_puffball'
+        type === 'drum_puffball' ||
+        type === 'bass_root' ||
+        type === 'arp_vine'
     )
         return 'musical-flora';
     if (

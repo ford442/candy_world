@@ -265,7 +265,7 @@ export class GardenConductor {
         plants: number;
         listener: { x: number; z: number };
         voices: 'dsp' | 'synth' | 'none';
-        sent: { dsp: number; synth: number; steps: number };
+        sent: GardenPlayer['sent'];
         pending: number;
         locked: boolean;
     } {
@@ -276,7 +276,7 @@ export class GardenConductor {
             plants: this.sequencer.playing,
             listener: { x: this.lastX, z: this.lastZ },
             voices: out ? (out.dsp ? 'dsp' : 'synth') : 'none',
-            sent: { ...this.player.sent },
+            sent: { ...this.player.sent, instruments: { ...this.player.sent.instruments } },
             pending: this.player.pending,
             locked: this.player.clock.isLocked,
         };

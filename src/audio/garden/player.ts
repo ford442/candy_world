@@ -20,6 +20,7 @@
  * a fake clock and recording sinks.
  */
 
+import type { GardenInstrument } from '../generative/dsp-patches.ts';
 import type { GardenOutput } from '../generative/generative-engine.ts';
 import { GardenClock } from './clock.ts';
 import { GardenSequencer, type GardenNote } from './sequencer.ts';
@@ -48,6 +49,10 @@ export interface HeardStep {
     velocities: readonly number[];
 }
 
+function emptyInstrumentCounts(): Record<GardenInstrument, number> {
+    return { chime: 0, kick: 0, snare: 0, hat: 0, bass: 0, arp: 0 };
+}
+
 export type HeardCallback = (heard: HeardStep) => void;
 
 export class GardenPlayer {
@@ -56,8 +61,8 @@ export class GardenPlayer {
     private head = 0;
     private size = 0;
     private readonly heard: HeardStep = { step: 0, count: 0, ids: [], velocities: [] };
-    /** Notes sent to each path since the last `resetStats` (diagnostics and tests). */
-    readonly sent = { dsp: 0, synth: 0, steps: 0 };
+    /** Notes sent to each path, and per instrument, since the last `resetStats` (diagnostics and tests). */
+    readonly sent = { dsp: 0, synth: 0, steps: 0, instruments: emptyInstrumentCounts() };
 
     constructor(
         readonly sequencer: GardenSequencer,
@@ -120,6 +125,7 @@ export class GardenPlayer {
             n.pan
         );
         this.sent[path]++;
+        this.sent.instruments[n.instrument]++;
     }
 
     /** Own clock: queue every step due before `now` + lookahead at `bpm`. */
@@ -149,6 +155,7 @@ export class GardenPlayer {
         this.sent.dsp = 0;
         this.sent.synth = 0;
         this.sent.steps = 0;
+        this.sent.instruments = emptyInstrumentCounts();
     }
 
     private dropOldest(): void {

@@ -269,6 +269,14 @@ const SCENES = {
         window: 0,
         size: 1024,
     },
+    // Music Garden slice C: the bass root and the arp vine.
+    'garden-bass': { patch: { ...gardenSpec(GARDEN_SLOTS.bass), reverbSend: 0 }, note: 36 },
+    'garden-arp': {
+        patch: { ...gardenSpec(GARDEN_SLOTS.arp), reverbSend: 0 },
+        note: 72,
+        window: 0,
+        size: 4096,
+    },
     'sine-a4': { patch: { ...sustain, wave: DspWave.Sine }, note: 69 },
     'triangle-a3': { patch: { ...sustain, wave: DspWave.Triangle }, note: 57 },
     'saw-a3': { patch: { ...sustain, wave: DspWave.Saw }, note: 57 },
@@ -384,6 +392,8 @@ test('physics: brightness orders as the spectra say it should', () => {
     assert.ok(c('saw-lowpass-600') < c('saw-a3') * 0.5, 'a 600 Hz lowpass darkens the saw');
     assert.ok(c('fm-bell') > c('sine-a4') * 1.5, 'FM adds sidebands above the carrier');
     assert.ok(c('kick') < 160, `kick is low (${c('kick').toFixed(0)} Hz)`);
+    assert.ok(c('garden-bass') < 400, `the bass root is low (${c('garden-bass').toFixed(0)} Hz)`);
+    assert.ok(c('garden-arp') > c('garden-bass') * 3, 'the arp vine sits well above the bass');
     assert.ok(c('hat-highpass') > 5000, `hat is high (${c('hat-highpass').toFixed(0)} Hz)`);
 });
 
@@ -912,7 +922,7 @@ const { GARDEN_PATCHES: GARDEN_PATCHES_REF } =
     await import('../src/audio/generative/dsp-patches.ts');
 
 /**
- * Chimes, a kick, a snare and a hat planted around the listener, played by the garden player on
+ * Chimes, a kick, a snare, a hat, a bass root and an arp vine planted around the listener, played by the garden player on
  * its own clock into the real module: GardenSequencer -> GardenPlayer -> EventRing ->
  * GardenDspHost, with a 60 Hz main thread and a 90 ms hitch while the "audio thread" renders.
  */
@@ -941,6 +951,8 @@ function renderGarden(seconds, bpm) {
             plant('k', 'drum_puffball', -2, { drum: 'kick', shift: 0 }),
             plant('s', 'drum_puffball', 2, { drum: 'snare', shift: 0 }),
             plant('h', 'drum_puffball', 0, { drum: 'hat', shift: 0 }),
+            plant('b', 'bass_root', -6, { degree: 0, groove: 'pulse' }),
+            plant('a', 'arp_vine', 6, { degree: 2, shape: 'bounce' }),
         ],
         { x: 0, z: 0, rightX: 1, rightZ: 0 }
     );

@@ -15,12 +15,12 @@ play dozens of planted voices without stutter. That engine is slice A.
 
 ## Slices
 
-| Slice | Scope                                                                                                                                  | Status                                                      |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| **A** | DSP engine in an AudioWorklet (`emscripten/dsp/`), offline render tests, generative engine ported. No gameplay change                  | built (below)                                               |
-| **B** | Chime Tulips + Drum Puffballs as entity kinds, the garden sequencer (`src/audio/garden/sequencer.ts`), build-mode placement, save/load | built ([Slice B](#slice-b-chime-tulips-and-drum-puffballs)) |
-| C     | Bass Roots + Arp Vines, Living Score `gardenStep` cues, seed-packet unlocks, the "First Bloom" Melodies chain                          | planned                                                     |
-| D     | Shared-world jams (schema + migration, sync convergence case), `validate-world` flora limits, `.mid` export, WebMIDI input             | planned                                                     |
+| Slice | Scope                                                                                                                                  | Status                                                                        |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| **A** | DSP engine in an AudioWorklet (`emscripten/dsp/`), offline render tests, generative engine ported. No gameplay change                  | built (below)                                                                 |
+| **B** | Chime Tulips + Drum Puffballs as entity kinds, the garden sequencer (`src/audio/garden/sequencer.ts`), build-mode placement, save/load | built ([Slice B](#slice-b-chime-tulips-and-drum-puffballs))                   |
+| C     | Bass Roots + Arp Vines, Living Score `gardenStep` cues, seed-packet unlocks, the "First Bloom" Melodies chain                          | in progress: instruments built ([Slice C](#slice-c-bass-roots-and-arp-vines)) |
+| D     | Shared-world jams (schema + migration, sync convergence case), `validate-world` flora limits, `.mid` export, WebMIDI input             | planned                                                                       |
 
 The grove composer (music stones: an authored 8 × 16 pattern played through the
 generative engine, `compose` commands, cue bindings) is built and documented
@@ -369,3 +369,44 @@ loads the chunk (`docs/APP_CHUNK_SPLIT.md`).
   paths are covered. Tracker and idle modes, and the swell animation on screen, are covered by node
   tests with fakes only. Planting through the real build-mode pointer (ghost, strip buttons) is
   `tests/build-mode.test.ts`'s ground plus `test:garden-placement`; no browser drives the click.
+
+## Slice C: bass roots and arp vines
+
+The garden's other two instruments, added the way slice B's were. Each is an ordinary map entity:
+registry entry, `map-entity-record` category, palette entry, a params check in the document schema,
+and a place / move / remove command like any plant. **No world command was added.**
+
+### What they play
+
+| Kind      | Params (all optional)                                 | Plays                                                                                                                                                                                |
+| --------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bass root | `degree` 0..6, `groove` `whole` / `pulse` / `offbeat` | Its scale degree in the biome key, two octaves under the lead (octave 2): `whole` is one note on the one held the bar, `pulse` a note on every beat, `offbeat` on each off-beat      |
+| Arp vine  | `degree` 0..6, `shape` `up` / `down` / `bounce`       | Eight eighth-notes a bar (the even sixteenths) up its chord: root, third, fifth, octave from `degree`, in octave 4. `up` climbs and repeats, `down` falls, `bounce` climbs and falls |
+
+A plant with no params plays the figure rolled from its id (`defaultBassRoot`, `defaultArpVine`):
+bass roots roll the root, fourth or fifth, mostly `pulse`; vines roll the tonic, fourth, fifth or sixth
+chord, mostly `up`. The model is `garden-flora.ts` with the other two; `GARDEN_FLORA_TYPES` lists all four
+and `gardenFloraIssue` checks each kind's own ranges (a bass degree of 12 is refused, a chime's is not).
+
+### Voices
+
+| Slot | Instrument | Patch                                                                                                         |
+| ---- | ---------- | ------------------------------------------------------------------------------------------------------------- |
+| 12   | `bass`     | Triangle, lowpass 420 Hz with a 1.2 octave envelope, 0.65 sustain; ducked, so it pumps under a planted kick   |
+| 13   | `arp`      | Square plus a detuned second oscillator, lowpass 1.5 kHz snapping 1.8 octaves open on each note, 240 ms pluck |
+
+The `SynthVoice` fallback plays the bass root through its channel 5 (sawtooth, filtered) and the arp
+vine through channel 3 (triangle). The two together take `PATCH_RANGE.free` to 6 of 24 slots used.
+
+### On screen
+
+A heard bass note throbs the root's bulb (wider and lower); a heard arp note swells the vine's coil and
+sways it (`pulses.ts`). The same heard-step path as the others: the plant moves on the sound.
+
+### Tests
+
+| Script                    | Needs                     | Proves                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test:garden-instruments` | -                         | Registration, palette and category; the params model and figures; bad params refused by the schema, shared-world validator and room parser; place / move / undo / save / `.candyworld` / reload / replay with no new command; notes in the biome key at each register; a patch each and the `SynthVoice` fallback; the swell on the real object |
+| `test:dsp-render`         | `build:dsp` (emsdk)       | Two more golden scenes (`garden-bass`, `garden-arp`) and both planted in the garden render                                                                                                                                                                                                                                                      |
+| `test:garden-live`        | `npm run build`, Chromium | Both kinds are in the live world beside the spawn and `sent.instruments.bass` / `.arp` count notes on the DSP and `SynthVoice` paths                                                                                                                                                                                                            |

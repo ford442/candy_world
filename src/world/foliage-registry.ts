@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createArpVine } from '../foliage/arp-vine.ts';
+import { createBassRoot } from '../foliage/bass-root.ts';
 import { createChimeTulip } from '../foliage/chime-tulip.ts';
 import { createDrumPuffball } from '../foliage/drum-puffball.ts';
 import { createGemCanopyTree } from '../foliage/gem-canopy-tree.ts';
@@ -287,6 +289,17 @@ export function registerBuiltinWorldObjectTypes(): void {
     registerType(
         'drum_puffball',
         (params) => createDrumPuffball({ drum: params?.drum, shift: params?.shift }),
+        { supportsMusic: true }
+    );
+    // Slice C: the other two instruments.
+    registerType(
+        'bass_root',
+        (params) => createBassRoot({ degree: params?.degree, groove: params?.groove }),
+        { supportsMusic: true }
+    );
+    registerType(
+        'arp_vine',
+        (params) => createArpVine({ degree: params?.degree, shape: params?.shape }),
         { supportsMusic: true }
     );
     registerType('bubble_willow', () => createBubbleWillow(), {

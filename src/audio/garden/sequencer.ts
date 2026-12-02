@@ -11,7 +11,10 @@
  * What plays (`world/document/garden-flora.ts` has the figures):
  * - a **chime tulip** rings its scale degree in the biome's key, an octave above the lead, on its
  *   step and again half a bar later (the second ring softer);
- * - a **drum puffball** plays its kick, snare or hat on its grid, the kick on the key's root.
+ * - a **drum puffball** plays its kick, snare or hat on its grid, the kick on the key's root;
+ * - a **bass root** plays its scale degree two octaves under the lead, held or pulsed by its groove;
+ * - an **arp vine** climbs the chord on its degree, eight eighth-notes a bar, an octave under the
+ *   chimes.
  *
  * Plants fade with distance (nothing beyond `GARDEN_HEAR_RADIUS`) and pan by where they stand
  * relative to the listener. At most `GARDEN_MAX_PLANTS` nearest plants sound, so a field of
@@ -19,13 +22,22 @@
  */
 
 import {
+    ARP_VINE_TYPE,
+    BASS_ROOT_TYPE,
     CHIME_TULIP_TYPE,
     DRUM_PUFFBALL_TYPE,
     GARDEN_STEPS,
+    arpDegreeOn,
+    bassHitOn,
     chimeHitsOn,
     drumHitsOn,
+    isGardenFloraType,
+    resolveArpVine,
+    resolveBassRoot,
     resolveChimeTulip,
     resolveDrumPuffball,
+    type ArpVineFigure,
+    type BassRootFigure,
     type ChimeTulipFigure,
     type DrumKind,
     type DrumPuffballFigure,
@@ -43,6 +55,12 @@ const MIN_LOUDNESS = 0.04;
 export const CHIME_OCTAVE = 5;
 /** Octave of the kick's note: the key's root. */
 export const KICK_OCTAVE = 2;
+/** Octave of a bass root's degree 0: the kick's own register, so it sits under the soundtrack. */
+export const BASS_OCTAVE = 2;
+/** Octave of an arp vine's degree 0: below the chimes, above the generative melody's pad. */
+export const ARP_OCTAVE = 4;
+/** An arp vine plays softer than a chime: it plays eight notes a bar. */
+const ARP_LEVEL = 0.8;
 /** How far to the side a hard-left or hard-right plant pans (the engine clamps to ±1). */
 const PAN_WIDTH = 0.85;
 /** A chime's second ring (half a bar later) is this much of the first. */
@@ -90,9 +108,11 @@ export interface GardenNote {
 
 interface ActivePlant {
     id: string;
-    kind: 'chime' | 'drum';
+    kind: 'chime' | 'drum' | 'bass' | 'arp';
     chime?: ChimeTulipFigure;
     drum?: DrumPuffballFigure;
+    bass?: BassRootFigure;
+    arp?: ArpVineFigure;
     loudness: number;
     pan: number;
 }
@@ -106,8 +126,49 @@ const DRUM_INSTRUMENT: Record<DrumKind, GardenInstrument> = {
 /** Resolved figures per plant id, re-resolved only when its raw params object changes. */
 interface Resolved {
     raw: unknown;
+    kind: ActivePlant['kind'];
     chime?: ChimeTulipFigure;
     drum?: DrumPuffballFigure;
+    bass?: BassRootFigure;
+    arp?: ArpVineFigure;
+}
+
+function resolvePlant(plant: GardenPlant): Resolved {
+    switch (plant.type) {
+        case CHIME_TULIP_TYPE:
+            return {
+                raw: plant.params,
+                kind: 'chime',
+                chime: resolveChimeTulip(plant.id, plant.params),
+            };
+        case DRUM_PUFFBALL_TYPE:
+            return {
+                raw: plant.params,
+                kind: 'drum',
+                drum: resolveDrumPuffball(plant.id, plant.params),
+            };
+        case BASS_ROOT_TYPE:
+            return {
+                raw: plant.params,
+                kind: 'bass',
+                bass: resolveBassRoot(plant.id, plant.params),
+            };
+        default:
+            return {
+                raw: plant.params,
+                kind: 'arp',
+                arp: resolveArpVine(plant.id, plant.params),
+            };
+    }
+}
+
+function kindMatches(kind: ActivePlant['kind'], type: string): boolean {
+    return (
+        (kind === 'chime' && type === CHIME_TULIP_TYPE) ||
+        (kind === 'drum' && type === DRUM_PUFFBALL_TYPE) ||
+        (kind === 'bass' && type === BASS_ROOT_TYPE) ||
+        (kind === 'arp' && type === ARP_VINE_TYPE)
+    );
 }
 
 export class GardenSequencer {
@@ -144,7 +205,7 @@ export class GardenSequencer {
     setPlants(plants: Iterable<GardenPlant>, listener: GardenListener): void {
         const near: Array<{ plant: GardenPlant; d: number }> = [];
         for (const plant of plants) {
-            if (plant.type !== CHIME_TULIP_TYPE && plant.type !== DRUM_PUFFBALL_TYPE) continue;
+            if (!isGardenFloraType(plant.type)) continue;
             const dx = plant.x - listener.x;
             const dz = plant.z - listener.z;
             const d = Math.hypot(dx, dz);
@@ -166,18 +227,20 @@ export class GardenSequencer {
             const pan = Math.max(-1, Math.min(1, side * PAN_WIDTH));
             seen.add(plant.id);
             let r = this.resolved.get(plant.id);
-            if (!r || r.raw !== plant.params) {
-                r =
-                    plant.type === CHIME_TULIP_TYPE
-                        ? { raw: plant.params, chime: resolveChimeTulip(plant.id, plant.params) }
-                        : { raw: plant.params, drum: resolveDrumPuffball(plant.id, plant.params) };
+            if (!r || r.raw !== plant.params || !kindMatches(r.kind, plant.type)) {
+                r = resolvePlant(plant);
                 this.resolved.set(plant.id, r);
             }
-            next.push(
-                r.chime
-                    ? { id: plant.id, kind: 'chime', chime: r.chime, loudness, pan }
-                    : { id: plant.id, kind: 'drum', drum: r.drum, loudness, pan }
-            );
+            next.push({
+                id: plant.id,
+                kind: r.kind,
+                chime: r.chime,
+                drum: r.drum,
+                bass: r.bass,
+                arp: r.arp,
+                loudness,
+                pan,
+            });
         }
         // Forget plants that are gone for good (not just out of earshot): keep the cache bounded.
         if (this.resolved.size > 4 * GARDEN_MAX_PLANTS + near.length) {
@@ -187,9 +250,11 @@ export class GardenSequencer {
     }
 
     /** The figure plant `id` plays (null if it is not sounding), for the caller's visuals. */
-    figureOf(id: string): ChimeTulipFigure | DrumPuffballFigure | null {
+    figureOf(
+        id: string
+    ): ChimeTulipFigure | DrumPuffballFigure | BassRootFigure | ArpVineFigure | null {
         const r = this.resolved.get(id);
-        return r ? (r.chime ?? r.drum ?? null) : null;
+        return r ? (r.chime ?? r.drum ?? r.bass ?? r.arp ?? null) : null;
     }
 
     /** The notes that play on `step` (0..15), in plant order. The array is reused. */
@@ -210,6 +275,34 @@ export class GardenSequencer {
                     midi,
                     velocity: plant.loudness * (second ? SECOND_RING : 1),
                     steps: 4,
+                    pan: plant.pan,
+                    step: s,
+                });
+            } else if (plant.bass) {
+                const hit = bassHitOn(plant.bass, s);
+                if (!hit) continue;
+                out.push({
+                    plantId: plant.id,
+                    instrument: 'bass',
+                    midi: noteNameToMidi(
+                        scaleNote(this.key.root, this.key.scale, plant.bass.degree, BASS_OCTAVE)
+                    ),
+                    velocity: plant.loudness,
+                    steps: hit.steps,
+                    pan: plant.pan,
+                    step: s,
+                });
+            } else if (plant.arp) {
+                const degree = arpDegreeOn(plant.arp, s);
+                if (degree === null) continue;
+                out.push({
+                    plantId: plant.id,
+                    instrument: 'arp',
+                    midi: noteNameToMidi(
+                        scaleNote(this.key.root, this.key.scale, degree, ARP_OCTAVE)
+                    ),
+                    velocity: plant.loudness * ARP_LEVEL,
+                    steps: 1,
                     pan: plant.pan,
                     step: s,
                 });

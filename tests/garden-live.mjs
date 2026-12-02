@@ -46,6 +46,9 @@ const planted = [
     plant('drum_puffball', 'live-d3', -6, 0),
     plant('chime_tulip', 'live-t3', 2, 3, { degree: 7, step: 6 }),
     plant('drum_puffball', 'live-d4', 1, 6, { drum: 'snare' }),
+    // Slice C: the bass root and the arp vine, one with params, one rolled from its id.
+    plant('bass_root', 'live-b1', -3, 5, { degree: 0, groove: 'pulse' }),
+    plant('arp_vine', 'live-a1', 5, -2),
 ];
 
 function patchMap() {
@@ -153,6 +156,12 @@ try {
             r.stats.sent[voices] > 8,
             `${label}: notes reached ${voices} (${r.stats.sent[voices]})`
         );
+        for (const kind of ['bass', 'arp']) {
+            assert.ok(
+                r.stats.sent.instruments[kind] > 0,
+                `${label}: the ${kind} sounded (${r.stats.sent.instruments[kind]})`
+            );
+        }
         assert.equal(r.system?.errors, 0, `${label}: the frame system never threw`);
         assert.deepEqual(r.errors, [], `${label}: no console errors`);
         console.log(`✅ ${label}`);

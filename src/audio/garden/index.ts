@@ -19,7 +19,7 @@ import {
     createSeasonMusicModifier,
 } from '../../systems/environment/season-core.ts';
 import { getBiomeAtPosition } from '../../systems/net/biome-at-position.ts';
-import { CHIME_TULIP_TYPE, DRUM_PUFFBALL_TYPE } from '../../world/document/garden-flora.ts';
+import { isGardenFloraType } from '../../world/document/garden-flora.ts';
 import { animatedFoliage } from '../../world/state.ts';
 import { getBiomeProfile } from '../generative/biome-profiles.ts';
 import { GardenConductor, type GardenFrame, type GardenPlantView } from './conductor.ts';
@@ -41,7 +41,7 @@ export function* livePlants(): Iterable<GardenPlantView> {
         const id = ud.mapEntityId;
         const type = ud.gardenKind;
         if (typeof id !== 'string') continue;
-        if (type !== CHIME_TULIP_TYPE && type !== DRUM_PUFFBALL_TYPE) continue;
+        if (!isGardenFloraType(type)) continue;
         yield {
             id,
             type,
