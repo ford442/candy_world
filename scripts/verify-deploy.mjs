@@ -75,7 +75,9 @@ else if (sha && info.commit !== sha)
 // Every file, by hash
 const files = walk(dist)
     .map((p) => relative(dist, p).split(sep).join('/'))
-    .filter((p) => p !== '.htaccess');
+    // .htaccess is never served (403), and the deploy server does not publish
+    // source maps, so neither is part of what the URL must serve.
+    .filter((p) => p !== '.htaccess' && !p.endsWith('.map'));
 let ok = 0;
 let checkedImmutable = false;
 const queue = [...files];
