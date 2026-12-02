@@ -11,6 +11,7 @@ import {
     updateProgress,
 } from '../../ui/loading-screen.ts';
 import { installPresenceStartScreenUI } from '../../ui/presence-lazy.ts';
+import { installRuntimeErrorOverlay } from '../../ui/runtime-error-overlay.ts';
 import { installSaveMenuGlobals } from '../../ui/save-menu/lazy.ts';
 import { installWorldsStartScreenUI } from '../../ui/worlds-panel-lazy.ts';
 import { setBootProgressReporter } from '../../utils/boot-progress.ts';
@@ -61,7 +62,11 @@ export function runLoadingBootstrap(): LoadingBootstrapResult {
     installPresenceStartScreenUI();
     installWorldsStartScreenUI();
 
+    installRuntimeErrorOverlay();
     window.addEventListener('unhandledrejection', (event) => {
+        // After boot, runtime-error-overlay.ts owns uncaught errors: the world
+        // is running, so a late rejection must not claim "Startup failed".
+        if ((window as { __sceneReady?: boolean }).__sceneReady === true) return;
         const err = event.reason;
         const msg = err instanceof Error ? err.message : String(err ?? 'Unknown error');
         console.error('[Bootstrap] Unhandled rejection during startup:', err);

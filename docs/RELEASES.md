@@ -50,7 +50,7 @@ npm run deploy:staging -- --dry-run
 
 - `storage.noahcohn.com` is only the deploy API (`/api/deploy/...`). It uploads over SFTP to `test.1ink.us` (the default `target_site=test`), and that host serves the files. `storage.noahcohn.com/candy-world/...` returns 404.
 - The upload needs `DEPLOY_TOKEN` (header `X-Deploy-Token`).
-- Headers come from `public/.htaccess` (Apache): COOP `same-origin`, COEP `require-corp`, `application/wasm`, `DirectoryIndex index.html`. The host sets `Cache-Control: max-age=600` on HTML and `max-age=172800` on assets. Per-sha prefixes keep that safe.
+- Headers come from `public/.htaccess` (Apache): COOP `same-origin`, COEP `require-corp`, `application/wasm`, `DirectoryIndex index.html`. `.htaccess` also sets `Cache-Control`: `public, max-age=31536000, immutable` on hashed `chunks/`, `wasm/`, `assets/`, `images/` files and `no-cache` on everything else (`index.html`, `BUILD_INFO.json`, unhashed root WASM). Before that rule the host defaulted to `max-age=600` on HTML and `max-age=172800` on assets; if `curl -sI` still shows those, the nginx front is overriding Apache and needs the same rule.
 - To smoke a deployed build, run `SMOKE_URL=<url> FULL_BOOT=1 node tests/smoke-runner.mjs`.
 
 ## Rolling back
