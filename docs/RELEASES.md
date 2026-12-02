@@ -43,7 +43,7 @@ Flags:
 - `--no-upload` skips the storage server.
 - `--rc` and `--notes-file <md>`: see above.
 
-The deploy path skips files whose remote size is unchanged (`deploy.py` and the server both do), and `index.html` keeps its size when only chunk hashes change. Over an existing folder that can leave the old `index.html` live while the upload reports success. That is why `stable/` is sent with `--no-size-skip` and always hash-checked with `npm run verify:deploy`.
+The deploy path skips files whose remote size is unchanged (`deploy.py` and the server both do), and `index.html` keeps its size when only chunk hashes change. Over an existing folder that can leave the old `index.html` live while the upload reports success. That is why `stable/` is sent with `--no-size-skip` and always hash-checked with `npm run verify:deploy`. The deploy server does not publish source maps (`*.map`), so `verify:deploy` skips them. Headers: each `releases/<tag>/` and `stable/` folder inherits the root `candy-world/.htaccess`, and the host adds COEP itself, so `public/.htaccess` unsets the inherited COOP/COEP before setting them with `always`.
 
 If a `stable-*` tag is pushed without the script, `.github/workflows/release-stable.yml` rebuilds it and attaches the zip. That CI path runs no smoke test.
 

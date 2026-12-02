@@ -12,12 +12,17 @@
 </IfModule>
 
 # 3. Security Headers for SharedArrayBuffer (Required for Native Physics/Pthreads)
-# `always`, not plain `set`: the host already sends COEP from its server config
-# in the "always" table (it is on 403s too). A plain `Header set` writes the
-# separate onsuccess table, so 200s carried COEP twice
-# ("require-corp, require-corp"), which browsers reject: crossOriginIsolated
-# stayed false. Setting it in the same table replaces the host's copy.
+# Each header must appear exactly once: a doubled value ("require-corp,
+# require-corp") is invalid and leaves crossOriginIsolated false. Two other
+# sources add them on test.1ink.us: the host sets COEP server-wide in the
+# "always" table (it is on 403s too), and a parent folder's .htaccess (the
+# root candy-world/ build, when this one is in releases/<tag>/ or stable/)
+# sets both in the onsuccess table, which this file inherits. So: unset the
+# inherited onsuccess copies, then `always set`, which replaces the host's.
+# Probed on a scratch prefix 2026-12-02: one of each.
 <IfModule mod_headers.c>
+    Header unset Cross-Origin-Opener-Policy
+    Header unset Cross-Origin-Embedder-Policy
     Header always set Cross-Origin-Opener-Policy "same-origin"
     Header always set Cross-Origin-Embedder-Policy "require-corp"
 </IfModule>
