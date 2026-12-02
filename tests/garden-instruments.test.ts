@@ -156,7 +156,7 @@ await test('both kinds are registered, classified, and offered in the build pale
     }
     assert.equal(GARDEN_FLORA_TYPES.length, 4, 'the garden has four instruments');
     assert.equal(isGardenFloraType('music_stone'), false);
-    const palette = buildPalette(types, (t) => getTypeMeta(t)?.supportsMusic === true);
+    const palette = buildPalette(types, (t) => getTypeMeta(t)?.supportsMusic === true, () => true);
     const byType = new Map(palette.map((e) => [e.type, e]));
     assert.equal(byType.get(BASS_ROOT_TYPE)?.category, 'music');
     assert.equal(byType.get(ARP_VINE_TYPE)?.category, 'music');

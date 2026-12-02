@@ -125,7 +125,7 @@ await test('both kinds are registered, classified, and offered in the build pale
     assert.equal(getTypeMeta(CHIME_TULIP_TYPE)?.supportsMusic, true);
     assert.equal(inferCategory(CHIME_TULIP_TYPE), 'musical-flora');
     assert.equal(inferCategory(DRUM_PUFFBALL_TYPE), 'musical-flora');
-    const palette = buildPalette(types, (t) => getTypeMeta(t)?.supportsMusic === true);
+    const palette = buildPalette(types, (t) => getTypeMeta(t)?.supportsMusic === true, () => true);
     const byType = new Map(palette.map((e) => [e.type, e]));
     assert.equal(byType.get(CHIME_TULIP_TYPE)?.category, 'music');
     assert.equal(byType.get(DRUM_PUFFBALL_TYPE)?.category, 'music');

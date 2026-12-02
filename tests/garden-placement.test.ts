@@ -50,7 +50,7 @@ function test(name: string, fn: () => void): void {
 }
 
 registerBuiltinWorldObjectTypes();
-const palette = buildPalette(getRegisteredTypes(), (t) => getTypeMeta(t)?.supportsMusic === true);
+const palette = buildPalette(getRegisteredTypes(), (t) => getTypeMeta(t)?.supportsMusic === true, () => true);
 const baseLive = animatedFoliage.length;
 const history = new EditHistory();
 

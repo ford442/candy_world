@@ -80,6 +80,33 @@ export const UNLOCK_DEFINITIONS: Record<string, UnlockDefinition> = {
         requirements: [{ itemId: 'heavy_stone', count: 3 }],
         icon: '⚓',
     },
+    // Music Garden seed packets (slice C): gathered from ripe garden plants and the First Bloom
+    // Melody. Rhythm plants (drum puffball, bass root) grow root seeds, melodic ones (chime
+    // tulip, arp vine) grow vine seeds.
+    bass_roots: {
+        id: 'bass_roots',
+        name: 'Bass Roots',
+        description: 'A packet of root seeds: plant bass roots in build mode.',
+        requirements: [{ itemId: 'root_seed', count: 1 }],
+        icon: '🥕',
+    },
+    arp_vines: {
+        id: 'arp_vines',
+        name: 'Arp Vines',
+        description: 'A packet of vine seeds: plant arp vines in build mode.',
+        requirements: [{ itemId: 'vine_seed', count: 1 }],
+        icon: '🌀',
+    },
+    garden_tuning: {
+        id: 'garden_tuning',
+        name: 'Garden Tuning',
+        description: 'Two of each seed packet: look at a planted instrument and tune what it plays.',
+        requirements: [
+            { itemId: 'root_seed', count: 2 },
+            { itemId: 'vine_seed', count: 2 },
+        ],
+        icon: '🎚️',
+    },
 };
 
 /**

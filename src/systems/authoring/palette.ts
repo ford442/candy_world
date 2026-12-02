@@ -5,8 +5,11 @@
  * Generated from the foliage registry's types (`world/foliage-registry.ts`),
  * so a new species shows up without touching this file: unknown types fall
  * into `music` when the registry marks them `supportsMusic`, else `props`.
- * Pure: no DOM, no Three.js.
+ * No DOM, no Three.js. The only state it reads is which seed packets the player holds
+ * (`seedPacketHeld`), so the garden's seed-gated instruments appear once they are earned.
  */
+
+import { unlockSystem } from '../unlocks.ts';
 
 export type PaletteCategory = 'mushrooms' | 'trees' | 'flowers' | 'lights' | 'music' | 'props';
 
@@ -131,6 +134,22 @@ export interface PaletteEntry {
     defaults: { variant?: string; hasFace?: boolean; params: Record<string, unknown> };
 }
 
+/**
+ * Whether the player holds the seed packet `type` needs (Music Garden slice C). Bass roots and arp
+ * vines are planted from packets; everything else is open. Only placing is gated: a world that
+ * already holds a bass root plays it for every visitor.
+ */
+export function seedPacketHeld(type: string): boolean {
+    switch (type) {
+        case 'bass_root':
+            return unlockSystem.isUnlocked('bass_roots');
+        case 'arp_vine':
+            return unlockSystem.isUnlocked('arp_vines');
+        default:
+            return true;
+    }
+}
+
 export function labelFor(type: string): string {
     const words = type.split('_').join(' ');
     return words.charAt(0).toUpperCase() + words.slice(1);
@@ -142,15 +161,19 @@ const DEFAULTS_OF: Readonly<Record<string, PaletteEntry['defaults']>> = {
 
 /**
  * Build the palette from registered types, in category order then label
- * order. `supportsMusic(type)` comes from the registry's type metadata.
+ * order. `supportsMusic(type)` comes from the registry's type metadata;
+ * `available(type)` leaves out what the player cannot place yet (the garden's
+ * seed-gated instruments, by default).
  */
 export function buildPalette(
     types: readonly string[],
-    supportsMusic: (type: string) => boolean = () => false
+    supportsMusic: (type: string) => boolean = () => false,
+    available: (type: string) => boolean = seedPacketHeld
 ): PaletteEntry[] {
     const entries: PaletteEntry[] = [];
     for (const type of new Set(types)) {
         if (PLAYER_EXCLUDED_TYPES.has(type)) continue;
+        if (!available(type)) continue;
         const category = CATEGORY_OF[type] ?? (supportsMusic(type) ? 'music' : 'props');
         entries.push({
             type,

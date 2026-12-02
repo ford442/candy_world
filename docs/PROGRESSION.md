@@ -30,17 +30,20 @@ as well as toasted.
 
 ## Unlocks, sources and effects
 
-| Unlock            | Needs               | Where the items come from                                                                                         | What it does                                                                           |
-| ----------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `arpeggio_shield` | `fern_core` ×3      | Arpeggio Ferns, once unfurled (`foliage/musical-flora.ts`)                                                        | Shield ability (`core/game-loop-physics.ts`)                                           |
-| `jitter_mines`    | `vibrato_nectar` ×5 | Vibrato Violets (`foliage/flowers.ts`)                                                                            | Places mines (`gameplay/jitter-mines.ts`)                                              |
-| `shrine_master`   | `shrine_token` ×3   | Activating Instrument Shrines (`foliage/instrument.ts`)                                                           | An activated shrine carries you to the next activated one (`systems/shrine-travel.ts`) |
-| `chord_strike`    | `harmony_orb` ×3    | Harmony Orbs (`systems/physics/physics-updates.ts`)                                                               | **V** fires Chord Strike, which spends 3 more orbs (`gameplay/chord-strike.ts`)        |
-| `resonance_tuner` | `chime_shard` ×10   | Chime flora, Sonic Clap (`foliage/musical-flora.ts`, `physics-abilities.ts`)                                      | The Discovery Log shows hidden harmonics (`systems/discovery/discovery-log.ts`)        |
-| `snap_core`       | `snap_shard` ×3     | Snare traps (`foliage/musical-flora.ts`)                                                                          | Reflects projectiles (`gameplay/rainbow-blaster.ts`)                                   |
-| `island_scholar`  | `lake_core` ×1      | The Lake Island core (`world/generation-setpieces.ts`)                                                            | Unlocks the island Living Score cues (`assets/score-cues.json`)                        |
-| `groove_boots`    | `bounce_shroom` ×5  | Trampoline mushrooms you have bounced on 3 times (`systems/bounce-shrooms.ts`)                                    | Faster when the groove gravity is strong (`physics-core.ts`)                           |
-| `wind_anchor`     | `heavy_stone` ×3    | Heavy stones around the Sugar Caves door on the lake island, and one on the cave floor (`foliage/heavy-stone.ts`) | Immunity to the BPM wind (`physics-core.ts`)                                           |
+| Unlock            | Needs                          | Where the items come from                                                                                         | What it does                                                                           |
+| ----------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `arpeggio_shield` | `fern_core` ×3                 | Arpeggio Ferns, once unfurled (`foliage/musical-flora.ts`)                                                        | Shield ability (`core/game-loop-physics.ts`)                                           |
+| `jitter_mines`    | `vibrato_nectar` ×5            | Vibrato Violets (`foliage/flowers.ts`)                                                                            | Places mines (`gameplay/jitter-mines.ts`)                                              |
+| `shrine_master`   | `shrine_token` ×3              | Activating Instrument Shrines (`foliage/instrument.ts`)                                                           | An activated shrine carries you to the next activated one (`systems/shrine-travel.ts`) |
+| `chord_strike`    | `harmony_orb` ×3               | Harmony Orbs (`systems/physics/physics-updates.ts`)                                                               | **V** fires Chord Strike, which spends 3 more orbs (`gameplay/chord-strike.ts`)        |
+| `resonance_tuner` | `chime_shard` ×10              | Chime flora, Sonic Clap (`foliage/musical-flora.ts`, `physics-abilities.ts`)                                      | The Discovery Log shows hidden harmonics (`systems/discovery/discovery-log.ts`)        |
+| `snap_core`       | `snap_shard` ×3                | Snare traps (`foliage/musical-flora.ts`)                                                                          | Reflects projectiles (`gameplay/rainbow-blaster.ts`)                                   |
+| `island_scholar`  | `lake_core` ×1                 | The Lake Island core (`world/generation-setpieces.ts`)                                                            | Unlocks the island Living Score cues (`assets/score-cues.json`)                        |
+| `groove_boots`    | `bounce_shroom` ×5             | Trampoline mushrooms you have bounced on 3 times (`systems/bounce-shrooms.ts`)                                    | Faster when the groove gravity is strong (`physics-core.ts`)                           |
+| `wind_anchor`     | `heavy_stone` ×3               | Heavy stones around the Sugar Caves door on the lake island, and one on the cave floor (`foliage/heavy-stone.ts`) | Immunity to the BPM wind (`physics-core.ts`)                                           |
+| `bass_roots`      | `root_seed` ×1                 | A ripe drum puffball or bass root (`audio/garden/seeds.ts`), the First Bloom Melody                               | Bass roots appear in the build palette (`systems/authoring/palette.ts`)                |
+| `arp_vines`       | `vine_seed` ×1                 | A ripe chime tulip or arp vine, the First Bloom Melody                                                            | Arp vines appear in the build palette                                                  |
+| `garden_tuning`   | `root_seed` ×2, `vine_seed` ×2 | Ripe garden plants, the First Bloom Melody                                                                        | Looking at a planted instrument offers _Tune this plant_ (`audio/garden/tuner-ui.ts`)  |
 
 ### Bounce shrooms
 
@@ -65,6 +68,23 @@ placed again.
 Activating an Instrument Shrine records its position (`candy_world_visited_shrines`).
 With Shrine Master, interacting with any recorded shrine moves you next to the
 next one in the order you activated them, wrapping round.
+
+### Garden seeds
+
+Plants placed in build mode (not the ones world generation grows) ripen by being
+heard. A chime tulip, drum puffball, bass root or arp vine that has sounded 24
+planted notes while the page runs (`RIPEN_NOTES`, counted by entity id in
+`audio/garden/seeds.ts`; a tune or a move does not restart it, a reload does)
+shows _Gather seeds_. Interacting yields one seed and spends the plant for good
+(`garden_seed:<id>` in the saved `sites`): **melodic plants (chime tulip, arp
+vine) a `vine_seed`, rhythm plants (drum puffball, bass root) a `root_seed`.**
+The two instruments from slice B are always plantable, so the seeds are earned
+by planting them; the First Bloom Melody (`assets/melodies/first-bloom.json`) walks
+the player through it and pays one of each. The unlocks above are plain
+`UNLOCK_DEFINITIONS` entries, so `harvest` and `restore` work as for any other.
+Garden Tuning (two of each seed) turns an unripe plant's prompt into _Tune this
+plant_: a small dialog over its figure (`docs/MUSIC_GARDEN.md`, "Seed packets and
+tuning"). Gathering stays first: a ripe plant offers its seed until it is taken.
 
 ### Resonance Tuner
 

@@ -62,7 +62,8 @@ console.warn = () => {};
 test('the palette covers every registered type players may place', () => {
     registerBuiltinWorldObjectTypes();
     const types = getRegisteredTypes();
-    const palette = buildPalette(types);
+    // Every type, seed-packet gating aside (tests/garden-seeds.test.ts covers that).
+    const palette = buildPalette(types, undefined, () => true);
     const offered = new Set(palette.map((e) => e.type));
     for (const t of types) {
         assert.equal(offered.has(t), !PLAYER_EXCLUDED_TYPES.has(t), t);

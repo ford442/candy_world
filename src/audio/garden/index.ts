@@ -20,11 +20,15 @@ import {
 } from '../../systems/environment/season-core.ts';
 import { fireGardenStepCues } from '../../systems/living-score.ts';
 import { getBiomeAtPosition } from '../../systems/net/biome-at-position.ts';
+import { unlockSystem } from '../../systems/unlocks.ts';
+import { announce } from '../../ui/announcer.ts';
+import { isAuthoredEntity } from '../../world/authored-entities.ts';
 import { isGardenFloraType } from '../../world/document/garden-flora.ts';
 import { animatedFoliage } from '../../world/state.ts';
 import { getBiomeProfile } from '../generative/biome-profiles.ts';
 import { GardenConductor, type GardenFrame, type GardenPlantView } from './conductor.ts';
 import { GardenPulses } from './pulses.ts';
+import { GardenSeeds, seedSiteId, type SeedFamily, type SeedPlant } from './seeds.ts';
 
 const _season = createSeasonMusicModifier();
 const _pulses = new GardenPulses();
@@ -54,6 +58,42 @@ export function* livePlants(): Iterable<GardenPlantView> {
     }
 }
 
+/**
+ * Seed packets (docs/MUSIC_GARDEN.md): a plant heard long enough ripens and can be gathered; with
+ * Garden Tuning an unripe plant opens the figure tuner. The `harvest` calls stay literal here so
+ * the progression reachability test can see which items a world source grants.
+ */
+function gatherSeed(family: SeedFamily): void {
+    if (family === 'melodic') unlockSystem.harvest('vine_seed', 1, 'Vine seed');
+    else unlockSystem.harvest('root_seed', 1, 'Root seed');
+}
+
+/**
+ * The tuner dialog and its editing tools load on first use: `tuner-session.ts` pulls in the DOM,
+ * the CSS and (through `import()`) the edit history, none of which a garden that is only heard needs.
+ */
+let _tuner: typeof import('./tuner-session.ts') | null = null;
+
+async function openTunerOn(plant: SeedPlant, id: string): Promise<void> {
+    _tuner ??= await import('./tuner-session.ts');
+    await _tuner.openTuner(plant, id, {
+        profileAt: (x, z) => getBiomeProfile(getBiomeAtPosition(x, z)),
+    });
+}
+
+export const seeds = new GardenSeeds({
+    isAuthored: isAuthoredEntity,
+    isGathered: (id) => unlockSystem.isSiteHarvested(seedSiteId(id)),
+    markGathered: (id) => unlockSystem.markSiteHarvested(seedSiteId(id)),
+    gather: gatherSeed,
+    canTune: () => unlockSystem.isUnlocked('garden_tuning'),
+    openTuner: (plant, id) =>
+        void openTunerOn(plant, id).catch((err: unknown) =>
+            console.warn('[Garden] Could not open the tuner:', err)
+        ),
+    announce: (message) => announce(message, 'polite'),
+});
+
 export const conductor = new GardenConductor({
     audio: () => audioSystemRef,
     beats: () => beatSyncRef,
@@ -62,7 +102,10 @@ export const conductor = new GardenConductor({
     seasonTempoScale: () =>
         blendSeasonMusicModifier(getSeasonState(), CONFIG.season.music, _season).tempoScale,
     onHeard: (plants) => {
-        for (const p of plants) _pulses.hit(p.object as THREE.Object3D, p.velocity);
+        for (const p of plants) {
+            _pulses.hit(p.object as THREE.Object3D, p.velocity);
+            seeds.heard(p.object as SeedPlant, p.id);
+        }
     },
     onStepHeard: (step) => void heardStep(step),
 });
@@ -89,6 +132,19 @@ export function heardStep(step: number): number {
     return fireGardenStepCues(step, getBiomeAtPosition(_frame.x, _frame.z));
 }
 
+/** How often (s) live plants get their seed hooks refreshed and the open tuner is synced. */
+const REFRESH_INTERVAL = 0.5;
+let _refreshAcc = REFRESH_INTERVAL;
+
+/**
+ * Plants that were placed, re-placed by a tune or loaded since the last pass have no hooks yet; an
+ * unlock earned meanwhile changes what a plant offers. Cheap: a handful of plants.
+ */
+export function refreshSeeds(): void {
+    for (const plant of livePlants()) seeds.refresh(plant.object as SeedPlant, plant.id);
+    _tuner?.syncTuner();
+}
+
 /** One frame of the `garden-sequencer` system. */
 export function updateGarden(dt: number, playerX: number, playerZ: number): void {
     const right = cameraRight();
@@ -99,6 +155,11 @@ export function updateGarden(dt: number, playerX: number, playerZ: number): void
     _frame.rightZ = right.z;
     conductor.update(_frame);
     _pulses.settle(dt);
+    _refreshAcc += dt;
+    if (_refreshAcc >= REFRESH_INTERVAL) {
+        _refreshAcc = 0;
+        refreshSeeds();
+    }
 }
 
 if (typeof window !== 'undefined') {
@@ -109,4 +170,6 @@ if (typeof window !== 'undefined') {
 export function disposeGarden(): void {
     conductor.dispose();
     _pulses.clear();
+    seeds.clear();
+    _tuner?.disposeTuner();
 }
