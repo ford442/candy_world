@@ -98,6 +98,35 @@ accepts one directory rising while another falls (a file move). The ESLint
 baseline counted `any` together with every other problem, so an `any` could
 hide behind an unrelated lint fix. 703 on `main` when it landed.
 
+## `npm run test:alloc` — per-frame allocation (local only)
+
+Added 2026-12-02. `tests/alloc-loop.mjs` boots the built app (`dist/`) in
+headless Chromium on its own `vite preview` (port 4181, never a server that is
+already running), enters the world, warms up 1800 frames, then measures three
+windows of 600 frames with the V8 sampling heap profiler, keeping objects that
+minor and major GC already collected, plus typed-array and `ArrayBuffer`
+backing stores, which are outside the JS heap and counted by the harness.
+`scripts/alloc-ratchet.mjs` fails when the median bytes per frame is more
+than `tolerancePct` (8%, from the observed run-to-run spread) over
+`scripts/alloc-baseline.json`. A lower result passes and prints the
+`-- --update` command; `--update` refuses to raise the baseline without
+`--allow-increase`, and `test:baselines` refuses a raised `bytesPerFrame` in a
+PR whatever the flags. Method, first numbers and limits: `docs/PERF_BUDGETS.md`
+("Per-frame allocation").
+
+**Not in any workflow and not in `test:fast`.** It needs a full build and
+Chromium with WebGPU, and no workflow has both today (see `test:integration`
+above). Run it before and after touching a frame system. Wiring it into CI is a
+follow-up, and the baseline then has to come from the runner class that gates,
+since a software WebGPU adapter allocates differently from hardware.
+
+Proven red: `new Float64Array(1024)` added to `FaunaSystem.update` measured
++13.5% (limit +8%), exit 1, with
+`update → new Float64Array (backing store) @ src/systems/fauna/fauna-system.ts:150`
+at the top of the table. Before backing stores were counted, the same change
+added about 220 B/frame to `update`'s row (0.4% of the total): the heap
+profiler sees only the array's wrapper, not its 8 KB.
+
 ## `npm run test:batchers`
 
 Inside `test:fast`. The `InstancedBatcher` base tests and one parity row per
@@ -144,12 +173,14 @@ Added 2026-10-14. `scripts/check-baseline-direction.mjs` (`npm run
 test:baselines`, inside `test:fast`, so inside the `protocol` check) compares
 each committed baseline in a PR with `origin/main`'s copy:
 
-| file                           | keys                                          | a raise is accepted when                                                                                |
-| ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `scripts/eslint-baseline.json` | `maxProblems`                                 | the PR has the `ratchet-reset` label **and** changes `eslint.config.js` or `scripts/eslint-ratchet.mjs` |
-| `scripts/tsc-baseline.json`    | `errors`                                      | never                                                                                                   |
-| `scripts/cycles-baseline.json` | `cyclicModules`, `cyclicEdges`, `madgeCycles` | never                                                                                                   |
-| `scripts/any-baseline.json`    | `total`                                       | never                                                                                                   |
+| file                                   | keys                                          | a raise is accepted when                                                                                |
+| -------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `scripts/eslint-baseline.json`         | `maxProblems`                                 | the PR has the `ratchet-reset` label **and** changes `eslint.config.js` or `scripts/eslint-ratchet.mjs` |
+| `scripts/tsc-baseline.json`            | `errors`                                      | never                                                                                                   |
+| `scripts/cycles-baseline.json`         | `cyclicModules`, `cyclicEdges`, `madgeCycles` | never                                                                                                   |
+| `scripts/any-baseline.json`            | `total`                                       | never                                                                                                   |
+| `scripts/native-exports-baseline.json` | `deadExports`, `staleLookups`                 | never                                                                                                   |
+| `scripts/alloc-baseline.json`          | `bytesPerFrame`                               | never                                                                                                   |
 
 Lower or equal passes. Higher fails and prints the file, the key and both
 numbers. A deleted baseline file or key also fails, because `eslint-ratchet`

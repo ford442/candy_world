@@ -3,7 +3,7 @@
  * Baselines only go down.
  *
  * The ratchets (eslint-ratchet, tsc-ratchet, cycles-ratchet,
- * check-native-exports) compare the current count against a committed JSON
+ * check-native-exports, alloc-ratchet) compare the current count against a committed JSON
  * baseline, and their --update refuses to raise it. Nothing stopped a PR from
  * simply committing a higher number: between 2026-10-09 and 10-10 four bot PRs
  * moved maxProblems 4784 → 4786 → 4823 → 4786. This compares each baseline in
@@ -15,7 +15,7 @@
  * One exception, ESLint only: a person adds the `ratchet-reset` label AND the
  * PR changes eslint.config.js or scripts/eslint-ratchet.mjs (a rule-set
  * change, like #1858's type-aware re-base 1752 → 4787). tsc, cycles,
- * native-exports and any never accept a raise. The label is read
+ * native-exports, any and alloc never accept a raise. The label is read
  * from the event payload at GITHUB_EVENT_PATH, so no API call is needed.
  *
  * Outside pull_request (local runs, push) it prints both numbers and exits 0.
@@ -45,6 +45,9 @@ const BASELINES = [
         resettable: false,
     },
     { file: 'scripts/any-baseline.json', keys: ['total'], resettable: false },
+    // Per-frame allocation (npm run test:alloc). Measured, not counted: a
+    // re-baseline that comes out higher is still a raise and is refused here.
+    { file: 'scripts/alloc-baseline.json', keys: ['bytesPerFrame'], resettable: false },
 ];
 
 const readLocal = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);

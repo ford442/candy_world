@@ -20,9 +20,7 @@
 //
 // URL flags: ?boot=play|explore|core|instant  ?graphics=low|medium|high
 
-import { spawn } from 'child_process';
-import { chromium } from '@playwright/test';
-import { request } from 'http';
+import { checkServerOnPort, launchChromium, startVitePreview } from './support/chromium-launch.mjs';
 
 const FULL_BOOT = process.env.FULL_BOOT;
 const BOOT_PATH = process.env.BOOT_PATH;
@@ -44,59 +42,6 @@ const EXTRA_QS = process.env.EXTRA_QS?.replace(/^[?&]/, '') ?? '';
 function bootPathLabel() {
     if (IS_FULL_BOOT) return 'EXPLORE';
     return 'PLAY';
-}
-
-/**
- * Check if a server is running on a port
- */
-function checkServerOnPort(port) {
-    return new Promise((resolve) => {
-        const req = request({ hostname: 'localhost', port, path: '/', method: 'GET' }, (res) => {
-            resolve(res.statusCode !== undefined);
-        });
-        req.on('error', () => resolve(false));
-        req.setTimeout(1000);
-        req.end();
-    });
-}
-
-/**
- * Start Vite preview server
- */
-function startVitePreview() {
-    return new Promise((resolve, reject) => {
-        const process = spawn('npm', ['run', 'preview'], {
-            stdio: ['ignore', 'pipe', 'pipe'],
-            detached: false,
-        });
-
-        let started = false;
-        let timeout;
-
-        const onData = (data) => {
-            const text = data.toString();
-            if (!started && text.includes('localhost')) {
-                started = true;
-                clearTimeout(timeout);
-                console.log('[Vite] Server started');
-                resolve({ process, port: 4173 });
-            }
-        };
-
-        process.stdout?.on('data', onData);
-        process.stderr?.on('data', (data) => {
-            console.log('[Vite stderr]', data.toString());
-        });
-
-        timeout = setTimeout(() => {
-            if (!started) {
-                process.kill();
-                reject(new Error('Vite preview did not start in time'));
-            }
-        }, 20000);
-
-        process.on('error', reject);
-    });
 }
 
 /**
@@ -134,22 +79,7 @@ async function runSmokeTest() {
         await new Promise((resolve) => setTimeout(resolve, 2000));
 
         console.log('Launching Chromium browser...');
-        browser = await chromium.launch({
-            headless: true,
-            args: [
-                '--no-sandbox',
-                '--disable-setuid-sandbox',
-                '--disable-web-security',
-                '--enable-webgl',
-                '--enable-webgpu',
-                '--enable-features=Vulkan,WebGPU',
-                '--enable-unsafe-webgpu',
-                '--disable-features=IsolateOrigins,site-per-process',
-                '--use-gl=angle',
-                '--ignore-gpu-blocklist',
-                '--disable-gpu-sandbox',
-            ],
-        });
+        browser = await launchChromium('smoke');
 
         const page = await browser.newPage();
         const consoleMessages = [];
@@ -731,19 +661,7 @@ async function runLoopSmoke() {
             console.log('✓ Existing server on 4173 (it must send COOP/COEP)');
         }
         await new Promise((r) => setTimeout(r, 1500));
-        browser = await chromium.launch({
-            headless: true,
-            args: [
-                '--no-sandbox',
-                '--enable-webgl',
-                '--enable-webgpu',
-                '--enable-features=Vulkan,WebGPU',
-                '--enable-unsafe-webgpu',
-                '--use-gl=angle',
-                '--ignore-gpu-blocklist',
-                '--disable-gpu-sandbox',
-            ],
-        });
+        browser = await launchChromium('loop');
         const page = await browser.newPage();
         page.on('console', (msg) => {
             const text = msg.text();

@@ -9,16 +9,16 @@ Table of record: [`src/systems/performance-budget/systems-budget.ts`](../src/sys
 (`SYSTEM_BUDGETS`). The numbers below and that table must move together;
 `npm run test:budgets` fails if the table loses a system, a cap, or its headroom.
 
-| System           | Frame ms | VRAM MB | Caps (enforced)                       | Profiler mark         | Skip on low / CI                               |
-| ---------------- | -------- | ------- | ------------------------------------- | --------------------- | ---------------------------------------------- |
-| Shadows (CSM)    | 3.0      | 48      | `cascades` 4, `localShadowLights` 2   | `shadows.csmUpdate`   | Yes — WebGL / `low` / CI use the plain sun map |
-| Clustered lights | 1.5      | 8       | `lights` 128, `lightsPerCluster` 32   | `clusteredLights.bin` | Yes — `?no_clustered`, WebGL, `low`            |
-| Irradiance GI    | 1.0      | 12      | `probes` 4096, `probesPerFrame` 32    | `gi.probeBake`        | Yes — probes off on `low` / CI                 |
-| Post-FX stack    | 2.5      | 64      | `passes` 10                           | `postfx.render`       | Yes — DoF + GTAO are `high`-only               |
-| Particles        | 2.0      | 32      | `totalParticles` 65536, `emitters` 32 | `particles.update`    | No — density scales instead                    |
-| Rigid bodies     | 1.0      | 0       | `bodies` 64 (`MAX_DYNAMIC_BODIES`)    | `rigidBodies.step`    | No — costs nothing while the pool is empty     |
-| Fauna            | 1.5      | 6       | `instances` 96, `perSpecies` 40       | `fauna.update`        | No — instance count scales instead             |
-| Authoring        | 1.0      | 1       | `perChunk` 48, `total` 600            | `system.authoring.buildMode` | No — off until build mode opens         |
+| System           | Frame ms | VRAM MB | Caps (enforced)                       | Profiler mark                | Skip on low / CI                               |
+| ---------------- | -------- | ------- | ------------------------------------- | ---------------------------- | ---------------------------------------------- |
+| Shadows (CSM)    | 3.0      | 48      | `cascades` 4, `localShadowLights` 2   | `shadows.csmUpdate`          | Yes — WebGL / `low` / CI use the plain sun map |
+| Clustered lights | 1.5      | 8       | `lights` 128, `lightsPerCluster` 32   | `clusteredLights.bin`        | Yes — `?no_clustered`, WebGL, `low`            |
+| Irradiance GI    | 1.0      | 12      | `probes` 4096, `probesPerFrame` 32    | `gi.probeBake`               | Yes — probes off on `low` / CI                 |
+| Post-FX stack    | 2.5      | 64      | `passes` 10                           | `postfx.render`              | Yes — DoF + GTAO are `high`-only               |
+| Particles        | 2.0      | 32      | `totalParticles` 65536, `emitters` 32 | `particles.update`           | No — density scales instead                    |
+| Rigid bodies     | 1.0      | 0       | `bodies` 64 (`MAX_DYNAMIC_BODIES`)    | `rigidBodies.step`           | No — costs nothing while the pool is empty     |
+| Fauna            | 1.5      | 6       | `instances` 96, `perSpecies` 40       | `fauna.update`               | No — instance count scales instead             |
+| Authoring        | 1.0      | 1       | `perChunk` 48, `total` 600            | `system.authoring.buildMode` | No — off until build mode opens                |
 
 These are **starter ceilings to design against, not measurements.** A feature PR
 that profiles its system replaces its row here and in `SYSTEM_BUDGETS` in the
@@ -71,6 +71,161 @@ budgets are authoritative on real GPUs only.
 - The smoke test keeps ignoring GPU frame time. Do not add an FPS assertion to
   it; a red smoke run on a software rasteriser tells you nothing about the
   budget.
+
+---
+
+# Per-frame allocation
+
+Garbage made every frame comes back as GC pauses, and visuals here are locked
+to the music, so a hitch is visible. `npm run test:alloc` measures how many
+bytes the frame loop allocates on the main thread and fails when that rises.
+It is a ratchet like `test:cycles`, but on a measured number, so it has a
+tolerance. It is **not** in `test:fast` or in any workflow yet (see
+[`CI_CONTRACT.md`](./CI_CONTRACT.md)).
+
+```bash
+npm run build:ci        # or npm run build; test:alloc measures whatever dist/ holds
+npm run test:alloc      # measure, then compare with scripts/alloc-baseline.json
+```
+
+## Method
+
+`tests/alloc-loop.mjs`:
+
+1. Starts its own `vite preview` on port 4181 (`ALLOC_PORT`) with
+   `--strictPort` and fails if anything already listens there, so it never
+   measures a stale `dist/` behind someone else's server. It prints the build:
+   `dist/BUILD_INFO.json`'s commit when present, otherwise the build time, the
+   entry chunk and the checkout's HEAD.
+2. Launches Chromium with the loop-smoke flags (`tests/support/chromium-launch.mjs`,
+   shared with `tests/smoke-runner.mjs`), opens `?boot=explore&graphics=low`,
+   waits for `__sceneReady`, clicks `#startButton`, waits for `__worldHealth`.
+   The camera does not move.
+3. Warms up **1800 frames**. Bytes per frame fall for roughly the first 1500
+   frames after entering the world (76 KB → 52 KB in one run), while hot
+   functions tier up and optimised code stops allocating temporaries. With a
+   300-frame warm-up the three windows drifted down by 24%.
+4. Measures **3 windows of 600 rAF frames** (a frame count, not wall-clock
+   time; headless has no vsync and runs at 25–55 fps here). For each window,
+   the CDP `HeapProfiler.startSampling` runs with `samplingInterval: 4096`,
+   `includeObjectsCollectedByMinorGC: true` and
+   `includeObjectsCollectedByMajorGC: true`. Without the two include flags
+   the profile keeps only what is still alive when it stops: a 3 s window
+   showed 83 KB without them and 10.5 MB with them.
+5. Adds **typed-array and `ArrayBuffer` backing stores**. These live outside
+   the V8 JS heap (V8 keeps a typed array's elements on-heap only up to
+   64 bytes), so the heap profiler sees a `new Float64Array(1024)` as about
+   130 bytes of wrapper and misses the 8 KB. An init script wraps every
+   typed-array constructor and `ArrayBuffer` in a `Proxy`, counts fresh
+   backing stores (not views on an existing buffer such as wasm memory or
+   `subarray`), and samples one call stack per 16 KB allocated. The wrapper
+   also replaces each prototype's `constructor`, because three.js compares
+   `array.constructor === Int16Array`. Its own bookkeeping is left out of
+   every total.
+6. Sums `selfSize` per function over the profile tree and maps bundle
+   positions to source through the hidden source maps (`sourcemap: 'hidden'`;
+   `source-map` is a devDependency). A builtin (`Set.prototype.add`,
+   `subarray`) has no script, so its bytes are charged to the calling
+   function and shown as `caller → add`. **A heap row's line is the line the
+   allocating function starts on**, not the allocating statement: the
+   sampling profile attributes bytes to functions. A backing-store row's line
+   is the `new X(...)` call itself.
+7. Reports each window (bytes per frame, heap and backing-store split, fps,
+   sample count, and whether chunk streaming changed during the window), the
+   median, the spread, totals for `src/`, `node_modules` and other, and the
+   top 20 allocators. It writes `node_modules/.cache/candy-alloc/latest.json`.
+
+`scripts/alloc-ratchet.mjs` then compares the median with
+`scripts/alloc-baseline.json`. Only `bytesPerFrame` is compared; every other
+field is informational:
+
+- above `bytesPerFrame × (1 + tolerancePct/100)`: fail, listing the top
+  allocators that are new or grew;
+- more than the tolerance below: pass, and print the `-- --update` command;
+- a different renderer than the baseline's: print, **not compared**, exit 0;
+- different `--windows`, `--frames` or `--warmup`: fail as not comparable;
+- a scheduler system that threw or was disabled during the run: fail, since
+  the run measured a smaller loop.
+
+`npm run test:alloc -- --update` rewrites the baseline and refuses to raise
+it unless `--allow-increase` is also given. Nothing updates it automatically,
+and `test:baselines` refuses a raised `bytesPerFrame` in a PR.
+
+## First measurement (2026-12-02)
+
+`npm run build:ci` build (no emsdk in the container, so the native tier was
+AssemblyScript/JS, not C++), Chromium 158.0.8127.36 headless, renderer
+**webgpu** on a **SwiftShader fallback adapter** (`google / swiftshader`),
+three 0.186.1.
+
+**56,117 B/frame**: 47,582 in `src/`, 8,582 in `node_modules` (three.js),
+114 other. Backing stores were 0–3 B/frame, so the clean loop makes
+essentially no typed arrays per frame. Chunk streaming did not change during
+any window.
+
+| B/frame | function                              | source                                                        |
+| ------: | ------------------------------------- | ------------------------------------------------------------- |
+|   6,883 | `updateEcosystem`                     | `src/systems/weather/weather-ecosystem.ts:45`                 |
+|   6,461 | `triggerGrowth`                       | `src/foliage/animation.ts:64`                                 |
+|   5,717 | `animateFoliage`                      | `src/foliage/animation.ts:357`                                |
+|   4,920 | `computeVertexNormals`                | `three/build/three.core.js:19366`                             |
+|   3,637 | `FaunaSystem.update`                  | `src/systems/fauna/fauna-system.ts:147`                       |
+|   2,607 | `updateEcosystem → Set.prototype.add` | `src/systems/weather/weather-ecosystem.ts:45`                 |
+|   1,821 | `updateFoliageAnimationLoop`          | `src/systems/music-reactivity/music-reactivity-foliage.ts:17` |
+|   1,522 | `ArpeggioBatcher.update`              | `src/foliage/arpeggio-batcher.ts:414`                         |
+|   1,318 | `updateFoliageBatcherLOD`             | `src/systems/batcher-lod.ts:302`                              |
+|   1,119 | `queueExtended`                       | `src/foliage/batcher/foliage-batcher-core.ts:399`             |
+|   1,011 | `runFrame`                            | `src/core/scheduler/scheduler.ts:201`                         |
+|     837 | `sample`                              | `src/core/input/actions/action-layer.ts:340`                  |
+|     608 | `updateFoliageMaterials`              | `src/foliage/animation.ts:273`                                |
+|     607 | `updateVisualsPhase`                  | `src/core/game-loop-visuals.ts:89`                            |
+|     507 | `processPhysicsBatch → Float32Array`  | `src/foliage/batcher/foliage-batcher-core.ts:631`             |
+|     461 | `flush`                               | `src/core/batcher/instanced-batcher.ts:301`                   |
+|     439 | `_resolveQueries`                     | `three/build/three.webgpu.js:86605`                           |
+|     433 | `queue`                               | `src/foliage/batcher/foliage-batcher-core.ts:302`             |
+|     424 | `raycast`                             | `src/utils/interaction-utils.ts:19`                           |
+|     410 | `processSimpleBatch`                  | `src/foliage/batcher/foliage-batcher-core.ts:536`             |
+
+The `processPhysicsBatch → Float32Array` row is the heap wrapper of a
+`Float32Array` view (on a native buffer, so no backing store), not a fresh
+array.
+
+## Tolerance: 8%
+
+Repeatability on one build, one machine: nine runs before backing stores were
+counted gave medians of 51,426–57,056 B/frame (the highest 6.8% over the
+middle). Six runs after gave 54,605–57,617 (5.5% end to end). A 5% tolerance
+would have failed clean runs, so it is 8%. The planted
+`new Float64Array(1024)` adds about 8.2 KB/frame, +13.5% in its run, and fails
+with that call at the top of the table
+(`src/systems/fauna/fauna-system.ts:150`). A smaller regression, under about
+4.5 KB/frame, can pass; use the top-20 table to see it.
+
+## Limits
+
+- **Sampled.** The heap side is a statistical sample (one per 4 KB on
+  average); small or rare allocations can be missed, and a pool refilled every
+  N frames is averaged over the window.
+- **Function, not statement.** Heap rows name the allocating function's first
+  line.
+- **Main thread only.** Workers, the AudioWorklet and wasm linear memory are
+  not measured; each needs its own CDP target and could be a later ratchet.
+  Backing stores made by natives (`TextEncoder.encode`, `structuredClone`,
+  `Response.arrayBuffer`) are not counted either.
+- **Per frame, not per second.** Headless has no vsync and the frame rate
+  varies by machine and from window to window. Work driven by timers or the
+  audio clock rather than by frames shows up as more bytes per frame when
+  the frame rate drops.
+- **Machine class.** A software WebGPU adapter (SwiftShader, as here)
+  allocates differently from hardware. The baseline is valid for the machine
+  class that produced it, and the ratchet warns when the adapter differs.
+- **Renderer.** One committed baseline, for webgpu. `RENDERER=webgl2 npm run
+test:alloc` measures the WebGL2 fallback and reports it without comparing.
+- **Native tier.** The baseline came from a build without the C++ tier. A
+  `npm run build` with emsdk runs different per-frame code; the ratchet warns
+  on the mismatch. Re-baseline from the build the gate will run on.
+- **Re-baseline on every three.js bump** (r187 reportedly reduces renderer
+  allocation), and when Chromium changes major version.
 
 ---
 
