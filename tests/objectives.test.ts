@@ -16,6 +16,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACTION_IDS } from '../src/core/input/actions/types.ts';
 import { DISCOVERY_MAP } from '../src/systems/discovery/discovery-map.ts';
+import { GARDEN_FLORA_TYPES } from '../src/world/document/garden-flora.ts';
 import {
     AWAKEN_TYPES,
     MelodyFileError,
@@ -129,14 +130,17 @@ const catalog: Catalog = {
     awaken: awakenableTypes(),
     biomes: biomeIds(),
     actions: new Set(ACTION_IDS),
-    // Build mode places registered map entity types; every type the shipped map uses is one.
-    placeable: new Set(
-        (
+    // Build mode places registered map entity types; every type the shipped map uses is one, and
+    // so are the garden instruments, which only ever come from build mode (tests/garden-*.test.ts
+    // check that each is registered and in the palette).
+    placeable: new Set([
+        ...(
             JSON.parse(readFileSync(join(ROOT, 'assets', 'map.json'), 'utf8')) as {
                 entities: Array<{ type: string }>;
             }
-        ).entities.map((e) => e.type)
-    ),
+        ).entities.map((e) => e.type),
+        ...GARDEN_FLORA_TYPES,
+    ]),
 };
 
 /** Every trigger target that does not resolve, as a message naming the Melody and step. */

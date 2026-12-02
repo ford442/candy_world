@@ -15,12 +15,12 @@ play dozens of planted voices without stutter. That engine is slice A.
 
 ## Slices
 
-| Slice | Scope                                                                                                                                  | Status                                                                                            |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **A** | DSP engine in an AudioWorklet (`emscripten/dsp/`), offline render tests, generative engine ported. No gameplay change                  | built (below)                                                                                     |
-| **B** | Chime Tulips + Drum Puffballs as entity kinds, the garden sequencer (`src/audio/garden/sequencer.ts`), build-mode placement, save/load | built ([Slice B](#slice-b-chime-tulips-and-drum-puffballs))                                       |
-| C     | Bass Roots + Arp Vines, Living Score `gardenStep` cues, seed-packet unlocks, the "First Bloom" Melodies chain                          | in progress: instruments, cues, seed packets built ([Slice C](#slice-c-bass-roots-and-arp-vines)) |
-| D     | Shared-world jams (schema + migration, sync convergence case), `validate-world` flora limits, `.mid` export, WebMIDI input             | planned                                                                                           |
+| Slice | Scope                                                                                                                                  | Status                                                      |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| **A** | DSP engine in an AudioWorklet (`emscripten/dsp/`), offline render tests, generative engine ported. No gameplay change                  | built (below)                                               |
+| **B** | Chime Tulips + Drum Puffballs as entity kinds, the garden sequencer (`src/audio/garden/sequencer.ts`), build-mode placement, save/load | built ([Slice B](#slice-b-chime-tulips-and-drum-puffballs)) |
+| C     | Bass Roots + Arp Vines, Living Score `gardenStep` cues, seed-packet unlocks, the "First Bloom" Melodies chain                          | built ([Slice C](#slice-c-bass-roots-and-arp-vines))        |
+| D     | Shared-world jams (schema + migration, sync convergence case), `validate-world` flora limits, `.mid` export, WebMIDI input             | planned                                                     |
 
 The grove composer (music stones: an authored 8 × 16 pattern played through the
 generative engine, `compose` commands, cue bindings) is built and documented
@@ -253,8 +253,8 @@ what you planted, in time, through the DSP engine.
 3. Each plant swells (tulip) or squashes (puffball) on the note you hear.
 4. Move, undo, redo, remove, save a slot, export `.candyworld`: all as for any other plant.
 
-Nothing here edits a plant's notes yet: what a plant plays comes from its id (below). Editing
-(and the other two instruments) is slice C's seed packets.
+Slice B has no editor: what a plant plays comes from its id (below). Slice C added the other two
+instruments and, behind Garden Tuning, the figure tuner ([Seed packets and tuning](#seed-packets-and-tuning)).
 
 ### What they play
 
@@ -355,8 +355,8 @@ loads the chunk (`docs/APP_CHUNK_SPLIT.md`).
 
 ### Not done, and not verified
 
-- A plant's notes cannot be edited yet: they come from its id (or from params in a hand-edited
-  document). The editor, the other two instruments, `gardenStep` cues and seed packets are slice C.
+- Slice B alone could not edit a plant's notes (they come from its id, or params in a hand-edited
+  document). Slice C added the tuner, the other two instruments, `gardenStep` cues and seed packets.
 - Garden notes do not feed music reactivity (`onNote`): the plant swells, the world does not.
 - `GenerativeEngine.stop()` ends with `allOff`, which also cuts garden voices sounding at that
   moment, once (switching to a tracker file).
@@ -371,6 +371,10 @@ loads the chunk (`docs/APP_CHUNK_SPLIT.md`).
   `tests/build-mode.test.ts`'s ground plus `test:garden-placement`; no browser drives the click.
 
 ## Slice C: bass roots and arp vines
+
+Slice C has four parts: the garden's other two instruments (this section), Living Score `gardenStep`
+cues ([`LIVING_SCORE.md`](./LIVING_SCORE.md)), [seed packets and the figure tuner](#seed-packets-and-tuning),
+and the [First Bloom](#first-bloom) Melody.
 
 The garden's other two instruments, added the way slice B's were. Each is an ordinary map entity:
 registry entry, `map-entity-record` category, palette entry, a params check in the document schema,
@@ -449,3 +453,25 @@ garden you already have.
 | `test:garden-seeds`    | The ripening, gathering and tuning-prompt state machine; the family of each plant; authored-only; the count follows the id; spent stays spent; the real unlock system, palette gating and persisted sites; ripening from what the real conductor plays                            |
 | `test:garden-tuner`    | The fields cover each figure within the schema's limits; `tunedSnapshot` changes only the figure; a tune through the real command log: new figure live, undo, redo, `.candyworld` replay, and a forged tune refused by the schema, the shared-world validator and the room parser |
 | `test:garden-tuner-ui` | The dialog as a screen reader, keyboard, pad and touch player meets it (named rows, roving arrows, clamping, Escape, the `menu` context, focus); the session on a real plant: save, undo, redo, only its own tunes, a plant removed or tuned by a peer, view-only                 |
+
+### First Bloom
+
+`assets/melodies/first-bloom.json` is the way in. It has no prerequisite and is written entirely with
+triggers a Melody already has, so **no trigger kind was added**:
+
+| Step               | Trigger                     | Why that one                                                                                                  |
+| ------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `plant-a-tulip`    | `build`, `chime_tulip` ×1   | `build` counts authored plants of a type (`placedEntityCount`); a plant world generation grew does not count  |
+| `plant-a-puffball` | `build`, `drum_puffball` ×1 | The same; the two slice B plants are free, so the chain needs no seed to begin                                |
+| `gather-a-seed`    | `harvest`, `vine_seed` ×1   | Listening is the step: the tulip ripens after 24 heard notes and its _Gather seeds_ prompt is the only source |
+
+Reward: one `root_seed` and one `vine_seed` (granted once through `unlockSystem.harvest`). With the seed
+gathered that is two vine seeds and one root seed: Arp Vines and Bass Roots are unlocked, Garden Tuning is
+one root seed short; the puffball's own seed, gathered by listening on, is the last one. The steps are
+derived ("have N"), as for every Melody: a player who planted both before opening the journal skips ahead,
+and a puffball planted first does not skip the tulip.
+
+`test:garden-first-bloom` plays it through the real objective system, command log, garden conductor, plant
+interaction hook and unlock system (not the file alone). `test:objectives` also checks every trigger
+target resolves; its list of placeable types now includes `GARDEN_FLORA_TYPES`, since those come only from
+build mode and are not in `assets/map.json`.

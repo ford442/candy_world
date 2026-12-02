@@ -100,7 +100,8 @@ export const UNLOCK_DEFINITIONS: Record<string, UnlockDefinition> = {
     garden_tuning: {
         id: 'garden_tuning',
         name: 'Garden Tuning',
-        description: 'Two of each seed packet: look at a planted instrument and tune what it plays.',
+        description:
+            'Two of each seed packet: look at a planted instrument and tune what it plays.',
         requirements: [
             { itemId: 'root_seed', count: 2 },
             { itemId: 'vine_seed', count: 2 },
