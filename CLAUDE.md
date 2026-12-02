@@ -373,7 +373,7 @@ npm run budget:check  # Verify chunk size constraints
 
 ## Stable Builds
 
-Known-good builds are `stable-YYYY-MM-DD[-label]` tags + GitHub Releases + `candy-world/stable/` on storage.noahcohn.com. Promote with `npm run release:stable -- <label>` from a clean `main` after a browser walk-around. If the full world won't boot, `?preset=minimal` is safe mode. See `docs/RELEASES.md`.
+Known-good builds are `stable-YYYY-MM-DD[-label]` tags + GitHub Releases + `https://test.1ink.us/candy-world/stable/` (uploaded through the storage.noahcohn.com deploy API). Release candidates are `rc-…` tags (`--rc`). Rollback triggers and commands are in `docs/RELEASES.md`. Promote with `npm run release:stable -- <label>` from a clean `main` after a browser walk-around. If the full world won't boot, `?preset=minimal` is safe mode. See `docs/RELEASES.md`.
 
 ## Common Issues & Troubleshooting
 

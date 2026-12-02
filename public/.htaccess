@@ -12,9 +12,14 @@
 </IfModule>
 
 # 3. Security Headers for SharedArrayBuffer (Required for Native Physics/Pthreads)
+# `always`, not plain `set`: the host already sends COEP from its server config
+# in the "always" table (it is on 403s too). A plain `Header set` writes the
+# separate onsuccess table, so 200s carried COEP twice
+# ("require-corp, require-corp"), which browsers reject: crossOriginIsolated
+# stayed false. Setting it in the same table replaces the host's copy.
 <IfModule mod_headers.c>
-    Header set Cross-Origin-Opener-Policy "same-origin"
-    Header set Cross-Origin-Embedder-Policy "require-corp"
+    Header always set Cross-Origin-Opener-Policy "same-origin"
+    Header always set Cross-Origin-Embedder-Policy "require-corp"
 </IfModule>
 
 # 4. Serve the app at the folder URL (staging/<sha>/, stable/): the host's

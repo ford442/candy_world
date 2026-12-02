@@ -4,13 +4,15 @@ Loading and scene-population regressions are common, so we keep known-good build
 
 ## Where the good builds are
 
-| What                          | Where                                                       |
-| ----------------------------- | ----------------------------------------------------------- |
-| Latest good build (fixed URL) | `storage.noahcohn.com` → `candy-world/stable/`              |
-| Every good build              | `candy-world/releases/<tag>/`, and the GitHub Releases page |
-| Source                        | `git checkout stable-YYYY-MM-DD[-label]`                    |
+| What                          | Where                                                         |
+| ----------------------------- | ------------------------------------------------------------- |
+| Latest good build (fixed URL) | https://test.1ink.us/candy-world/stable/                      |
+| Every good build              | `…/candy-world/releases/<tag>/`, and the GitHub Releases page |
+| Source                        | `git checkout stable-YYYY-MM-DD[-label]`                      |
 
-Tags are named `stable-YYYY-MM-DD[-label]`. To list them, run `git tag -l 'stable-*' --sort=-creatordate`.
+Uploads go through the deploy API on `storage.noahcohn.com`, but the files are served from `test.1ink.us` (`storage.noahcohn.com/candy-world/...` is a 404).
+
+Tags are named `stable-YYYY-MM-DD[-label]` (release candidates: `rc-YYYY-MM-DD[-label]`). To list them, run `git tag -l 'stable-*' 'rc-*' --sort=-creatordate`.
 
 ## When to promote
 
@@ -20,6 +22,8 @@ Promote after a feature stack lands on `main`, once you have walked around the f
 git checkout main && git pull
 npm run release:stable -- seasons        # → stable-2026-10-07-seasons
 npm run release:stable -- --dry-run      # print what would happen
+npm run release:stable -- --rc           # → rc-2026-12-02, releases/<rc-tag>/ only
+npm run release:stable -- v1 --notes-file notes.md   # hand-written highlights on top
 ```
 
 The script does the following:
@@ -29,12 +33,17 @@ The script does the following:
 3. Zips `dist/` and writes `BUILD_INFO.json` into it.
 4. Creates and pushes an annotated tag.
 5. Runs `gh release create` with release notes that list the commits since the last stable tag.
-6. Runs `deploy.py --prefix releases/<tag>` and `deploy.py --prefix stable`.
+6. Runs `deploy.py --prefix releases/<tag>` and `deploy.py --prefix stable --no-size-skip`, and after each one `scripts/verify-deploy.mjs`, which fetches every file and compares it by SHA-256 with `dist/`, checks that `BUILD_INFO.json` names the commit, and checks the headers (exactly one COOP and COEP; `no-cache` on `index.html`; `immutable` on hashed chunks).
+
+With `--rc` it tags `rc-…`, makes a GitHub **prerelease**, and uploads to `releases/<tag>/` only. Walk around and run the remote smoke there before promoting the same commit to `stable-…`.
 
 Flags:
 
 - `--skip-smoke` covers machines where Chromium won't launch. The release notes then say the smoke test was **skipped**, so do the browser walk-around first.
 - `--no-upload` skips the storage server.
+- `--rc` and `--notes-file <md>`: see above.
+
+The deploy path skips files whose remote size is unchanged (`deploy.py` and the server both do), and `index.html` keeps its size when only chunk hashes change. Over an existing folder that can leave the old `index.html` live while the upload reports success. That is why `stable/` is sent with `--no-size-skip` and always hash-checked with `npm run verify:deploy`.
 
 If a `stable-*` tag is pushed without the script, `.github/workflows/release-stable.yml` rebuilds it and attaches the zip. That CI path runs no smoke test.
 
@@ -55,9 +64,39 @@ npm run deploy:staging -- --dry-run
 
 ## Rolling back
 
-- To give someone a working build: send them the `stable/` URL.
+### When
+
+Roll `stable/` back as soon as any of these holds for the live build, and fix forward on `main` afterwards:
+
+- The world does not boot, or boots and under-populates, on WebGPU or on the WebGL2 fallback, where the previous release did not. Safe mode (`?preset=minimal`) booting is not a reason to keep it.
+- The remote smoke against `stable/` fails a check that passed for the previous release (console errors, failed requests, `crossOriginIsolated`, world health, batcher counts).
+- `npm run verify:deploy` against `stable/` fails (a half-uploaded or mixed build).
+- Data loss or corruption in save slots or shared worlds.
+
+### How
+
+`stable/` is re-pointed by uploading the previous release's zip over it. Every release has its zip on GitHub, and its own copy stays at `releases/<tag>/`. The target is the previous `stable-*` tag; for the first stable release, it is the RC it was promoted from.
+
+```bash
+PREV=stable-YYYY-MM-DD-label          # or the rc-… tag for the first release
+D=$(mktemp -d)
+gh release download "$PREV" --pattern '*.zip' --dir "$D"
+mkdir "$D/dist" && unzip -q "$D"/*.zip -d "$D/dist"
+# deploy.py uploads ./dist, so run it from $D with the repo's deploy.py
+(cd "$D" && DEPLOY_TOKEN=… python3 /path/to/candy_world/deploy.py --prefix stable --no-size-skip)
+npm run verify:deploy -- --url https://test.1ink.us/candy-world/stable/ --dist "$D/dist"
+curl -s "https://test.1ink.us/candy-world/stable/BUILD_INFO.json?cb=$(date +%s)"   # commit + tag of $PREV
+```
+
+`verify:deploy` must pass: it is what shows the old `index.html` really replaced the new one. Then run the remote smoke against `stable/` and leave a comment on the release that was pulled.
+
+Rehearse on a scratch prefix (for example `--prefix rollback-drill`): deploy the newer build there first, then roll it back with the commands above and the same prefix.
+
+### Other ways back
+
+- To give someone a working build: send them a `releases/<tag>/` URL.
 - To work from it: `git checkout <tag>`, or `git switch -c fix/x <tag>`.
-- To run a release zip locally: unzip it, then `npx vite preview --outDir <dir>`. The build uses `base: './'`, so any static server works. WebGPU is still required.
+- To run a release zip locally: unzip it, then `npx vite preview --outDir <dir>`. The build uses `base: './'`, so any static server works. WebGPU is preferred; without it the app falls back to WebGL2.
 
 ## Safe mode and bisecting a broken boot
 
