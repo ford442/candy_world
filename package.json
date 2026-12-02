@@ -118,7 +118,7 @@
         "test:waterfall": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/waterfall-batcher.test.mjs",
         "test:edit-history": "tsx tests/edit-history.test.mjs",
         "test:world-commands": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/world-commands.test.mjs",
-        "test:world-document": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/world-document.test.ts && tsx --import ./tests/support/register-wasm-hooks.mjs tests/world-document-legacy.test.ts && tsx --import ./tests/support/register-wasm-hooks.mjs tests/world-document-replay.test.ts",
+        "test:world-document": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/world-document.test.ts && tsx --import ./tests/support/register-wasm-hooks.mjs tests/world-document-legacy.test.ts && tsx --import ./tests/support/register-wasm-hooks.mjs tests/world-document-replay.test.ts && tsx tests/save-database.test.ts",
         "test:build-mode": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/build-mode.test.ts",
         "test:input-actions": "tsx tests/input-actions.test.ts",
         "test:input-gamepad": "tsx tests/input-gamepad.test.ts",

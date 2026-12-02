@@ -109,9 +109,11 @@ export class SaveDatabase {
     async init(): Promise<void> {
         if (this.initPromise) return this.initPromise;
         
-        this.initPromise = new Promise((resolve, reject) => {
+        this.initPromise = new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, DB_VERSION);
             const TIMEOUT_MS = 10000; // 10 second timeout for IndexedDB
             let timeoutId: number | null = null;
+            let settled = false;
             
             const cleanup = () => {
                 if (timeoutId !== null) {
@@ -121,18 +123,31 @@ export class SaveDatabase {
             };
             
             timeoutId = window.setTimeout(() => {
+                settled = true;
                 cleanup();
                 reject(new Error(`IndexedDB open timed out after ${TIMEOUT_MS}ms`));
             }, TIMEOUT_MS);
-            
-            const request = indexedDB.open(DB_NAME, DB_VERSION);
 
             request.onerror = () => {
+                if (settled) return;
+                settled = true;
                 cleanup();
                 reject(request.error);
             };
+
+            request.onblocked = () => {
+                if (!settled) {
+                    console.warn('[SaveSystem] IndexedDB open blocked by another tab; waiting for it to close.');
+                }
+            };
             
             request.onsuccess = () => {
+                // IndexedDB opens cannot be cancelled when our timeout expires.
+                if (settled) {
+                    request.result.close();
+                    return;
+                }
+                settled = true;
                 cleanup();
                 this.db = request.result;
                 // Another tab upgrading the schema must not be blocked by this one.
@@ -155,6 +170,10 @@ export class SaveDatabase {
                     db.createObjectStore(DOCUMENT_STORE_NAME, { keyPath: 'id' });
                 }
             };
+        }).catch((error) => {
+            this.db = null;
+            this.initPromise = null;
+            throw error;
         });
 
         return this.initPromise;
