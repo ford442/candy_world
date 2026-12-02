@@ -19,13 +19,21 @@ const MAIN = {
     eslint: 4786,
     tsc: 0,
     cycles: { cyclicModules: 0, cyclicEdges: 0, madgeCycles: 0 },
+    alloc: 54622,
 };
 
-function baselineFiles({ eslint, tsc, cycles }) {
+function baselineFiles({ eslint, tsc, cycles, alloc }) {
     return {
         'scripts/eslint-baseline.json': json({ maxProblems: eslint, updatedAt: '2026-10-10' }),
         'scripts/tsc-baseline.json': json({ errors: tsc }),
         'scripts/cycles-baseline.json': json({ ...cycles, updatedAt: '2026-09-30', edges: [] }),
+        'scripts/alloc-baseline.json': json({
+            bytesPerFrame: alloc,
+            srcBytesPerFrame: 45640,
+            tolerancePct: 5,
+            renderer: 'webgpu',
+            topAllocators: [],
+        }),
     };
 }
 
@@ -158,6 +166,26 @@ for (const key of ['cyclicModules', 'cyclicEdges', 'madgeCycles']) {
         );
     });
 }
+
+test('alloc bytesPerFrame higher fails even with label + config change', () => {
+    const r = runCase({
+        pr: { alloc: 54623 },
+        labels: ['ratchet-reset'],
+        extra: { 'eslint.config.js': 'export default [1];\n' },
+    });
+    assert.equal(r.status, 1, r.out);
+    assert.match(
+        r.out,
+        /scripts\/alloc-baseline\.json bytesPerFrame: 54623 is higher than origin\/main's 54622/
+    );
+    assert.match(r.out, /never accepts a raise/);
+});
+
+test('alloc bytesPerFrame lower passes', () => {
+    const r = runCase({ pr: { alloc: 50000 } });
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /alloc-baseline\.json bytesPerFrame: 50000 \(origin\/main: 54622\) ok/);
+});
 
 test('deleting a key fails (the ratchet would read it as no limit)', () => {
     const repoFiles = { 'scripts/eslint-baseline.json': json({ updatedAt: '2026-10-10' }) };
