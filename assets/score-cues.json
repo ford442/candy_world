@@ -6,6 +6,11 @@
     { "id": "cave.shimmer", "biome": "sugar_caves", "channel": 2, "rowMod": 8, "event": "cavePulse" },
     { "id": "island.glow", "biome": "lake_island", "channel": 0, "rowMod": 8, "event": "islandGlow", "unlock": "island_scholar" },
     { "id": "island.geyser", "biome": "lake_island", "channel": 1, "rowMod": 16, "event": "geyserBurst", "unlock": "island_scholar" },
-    { "id": "island.fauna", "biome": "lake_island", "channel": 2, "rowMod": 32, "event": "faunaImpulse", "unlock": "island_scholar" }
+    { "id": "island.fauna", "biome": "lake_island", "channel": 2, "rowMod": 32, "event": "faunaImpulse", "unlock": "island_scholar" },
+    { "id": "garden.meadow_glow", "biome": "global", "gardenStep": 0, "event": "islandGlow" },
+    { "id": "garden.market_lanterns", "biome": "night_market", "gardenStep": 4, "event": "lanternPhrase" },
+    { "id": "garden.cave_shimmer", "biome": "sugar_caves", "gardenStep": 8, "event": "cavePulse" },
+    { "id": "garden.sky_geyser", "biome": "sky_islands", "gardenStep": 0, "event": "geyserBurst" },
+    { "id": "garden.meadow_fauna", "biome": "global", "gardenStep": 12, "event": "faunaImpulse", "unlock": "resonance_tuner" }
   ]
 }

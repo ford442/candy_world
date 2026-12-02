@@ -82,6 +82,11 @@ export interface ConductorDeps {
     seasonTempoScale(): number;
     /** A heard step: these plants played now (visuals). */
     onHeard(plants: ReadonlyArray<{ object: unknown; id: string; velocity: number }>): void;
+    /**
+     * A heard step on which at least one plant played, and which sixteenth of the bar it was
+     * (Living Score `gardenStep` cues). Fires whether or not the plants' objects are known.
+     */
+    onStepHeard?(step: number): void;
 }
 
 export interface GardenFrame {
@@ -131,6 +136,7 @@ export class GardenConductor {
                 }
             }
             if (list.length > 0) this.deps.onHeard(list);
+            if (h.count > 0) this.deps.onStepHeard?.(h.step);
         };
         this.player = new GardenPlayer(this.sequencer, () => this.lastOutput, heard);
     }

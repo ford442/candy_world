@@ -18,6 +18,7 @@ import {
     blendSeasonMusicModifier,
     createSeasonMusicModifier,
 } from '../../systems/environment/season-core.ts';
+import { fireGardenStepCues } from '../../systems/living-score.ts';
 import { getBiomeAtPosition } from '../../systems/net/biome-at-position.ts';
 import { isGardenFloraType } from '../../world/document/garden-flora.ts';
 import { animatedFoliage } from '../../world/state.ts';
@@ -63,6 +64,7 @@ export const conductor = new GardenConductor({
     onHeard: (plants) => {
         for (const p of plants) _pulses.hit(p.object as THREE.Object3D, p.velocity);
     },
+    onStepHeard: (step) => void heardStep(step),
 });
 
 /** The camera's right-hand direction on the ground, unit length (east if there is no camera). */
@@ -78,6 +80,14 @@ function cameraRight(): { x: number; z: number } {
 }
 
 const _frame: GardenFrame = { dt: 0, x: 0, z: 0, rightX: 1, rightZ: 0 };
+
+/**
+ * A planted note was heard on `step`: fire the Living Score cues addressed to that step in the
+ * biome the player stands in (`gardenStep` in `assets/score-cues.json`). Returns how many fired.
+ */
+export function heardStep(step: number): number {
+    return fireGardenStepCues(step, getBiomeAtPosition(_frame.x, _frame.z));
+}
 
 /** One frame of the `garden-sequencer` system. */
 export function updateGarden(dt: number, playerX: number, playerZ: number): void {
