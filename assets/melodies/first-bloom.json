@@ -1,0 +1,27 @@
+{
+    "id": "first-bloom",
+    "title": "First Bloom",
+    "steps": [
+        {
+            "id": "plant-a-tulip",
+            "text": "Open build mode (B) and plant a chime tulip from the Music tab.",
+            "trigger": { "kind": "build", "count": 1, "type": "chime_tulip" }
+        },
+        {
+            "id": "plant-a-puffball",
+            "text": "Plant a drum puffball beside it, and let the garden play.",
+            "trigger": { "kind": "build", "count": 1, "type": "drum_puffball" }
+        },
+        {
+            "id": "gather-a-seed",
+            "text": "Stay near your garden until the tulip ripens, then interact with it to gather its seeds.",
+            "trigger": { "kind": "harvest", "item": "vine_seed", "count": 1 }
+        }
+    ],
+    "reward": {
+        "items": [
+            { "item": "root_seed", "count": 1 },
+            { "item": "vine_seed", "count": 1 }
+        ]
+    }
+}

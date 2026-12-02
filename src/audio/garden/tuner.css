@@ -1,0 +1,94 @@
+/* Garden figure tuner (Music Garden slice C). Loaded with the lazy `garden` chunk, imported by
+   index.ts. Kit tokens only (styles/kit-tokens.css), so it follows the day/night theme. */
+
+.tuner-panel {
+    background: var(--ck-surface-solid);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(96vw, 26rem);
+    max-height: min(92vh, 32rem);
+    overflow: auto;
+    padding: var(--ck-space-4);
+    gap: var(--ck-space-3);
+}
+
+.tuner-panel > .tuner-close {
+    position: absolute;
+    top: var(--ck-space-2);
+    right: var(--ck-space-3);
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+}
+
+.tuner-help,
+.tuner-status {
+    margin: 0;
+    color: var(--ck-text);
+}
+
+.tuner-help {
+    font-size: 0.85em;
+    opacity: 0.85;
+}
+
+.tuner-status {
+    min-height: 1.4em;
+    color: var(--ck-text-accent);
+}
+
+.tuner-row {
+    display: grid;
+    grid-template-columns: 6rem auto 1fr auto;
+    gap: var(--ck-space-2);
+    align-items: center;
+}
+
+.tuner-label {
+    font-weight: 600;
+    color: var(--ck-text);
+}
+
+.tuner-value {
+    color: var(--ck-text);
+    text-align: center;
+}
+
+.tuner-select {
+    grid-column: 2 / -1;
+    min-height: 2.5rem;
+    font: inherit;
+    color: var(--ck-text);
+    background: var(--ck-surface-solid);
+    border: var(--ck-border-width) solid var(--ck-border);
+    border-radius: var(--ck-radius-sm);
+}
+
+.tuner-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ck-space-2);
+}
+
+.tuner-button {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+    padding: 0 var(--ck-space-3);
+    color: var(--ck-text);
+    font: inherit;
+    background: var(--ck-surface-solid);
+    border: var(--ck-border-width) solid var(--ck-border);
+    border-radius: var(--ck-radius-pill);
+    cursor: pointer;
+}
+
+.tuner-save:not([aria-disabled='true']) {
+    color: var(--ck-text-on-accent);
+    background: var(--ck-magenta);
+}
+
+.tuner-button[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

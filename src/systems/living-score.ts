@@ -8,16 +8,26 @@ import { triggerFaunaImpulse } from './fauna/fauna-system.ts';
 import { unlockSystem } from './unlocks.ts';
 import { getWeatherSystem } from './weather/lazy.ts';
 
+/** The garden's bar is sixteen sixteenths (`GARDEN_STEPS`, `world/document/garden-flora.ts`). */
+const GARDEN_BAR_STEPS = 16;
+
 export interface ScoreCue {
     id: string;
     biome: string;
-    channel: number;
+    /** The tracker channel to match. Absent on a garden cue. */
+    channel?: number;
     instrument?: number;
     note?: string;
     rowMod?: number;
     event: string;
     /** Only fires once this unlock is earned (e.g. `island_scholar`). */
     unlock?: string;
+    /**
+     * A garden cue (Music Garden slice C): the sixteenth of the garden's bar (0..15) on which it
+     * fires, when a planted note is heard on it and the player stands in `biome`. A garden cue has
+     * no tracker `channel`, `instrument`, `note` or `rowMod`, and a tracker row never fires it.
+     */
+    gardenStep?: number;
 }
 
 // Readonly struct arrays to avoid allocations on iteration
@@ -29,6 +39,8 @@ const cueRowMods: number[] = [];
 const cueEvents: string[] = [];
 const cueUnlocks: string[] = [];
 const cueIds: string[] = [];
+/** -1 for a tracker cue; a garden cue's sixteenth (0..15). */
+const cueGardenSteps: number[] = [];
 
 let _cuesLoaded = false;
 let _cuesLoading = false;
@@ -50,9 +62,22 @@ export async function initLivingScore(): Promise<void> {
         if (data && Array.isArray(data.cues)) {
             const cues = data.cues;
             for (const cue of cues) {
+                const garden = cue.gardenStep !== undefined;
+                if (
+                    garden &&
+                    !(
+                        Number.isInteger(cue.gardenStep) &&
+                        cue.gardenStep! >= 0 &&
+                        cue.gardenStep! < GARDEN_BAR_STEPS
+                    )
+                ) {
+                    console.warn(`Living Score: cue ${cue.id} has a bad gardenStep, skipped`);
+                    continue;
+                }
                 cueIds.push(cue.id);
                 cueBiomes.push(cue.biome);
-                cueChannels.push(cue.channel);
+                cueGardenSteps.push(garden ? cue.gardenStep! : -1);
+                cueChannels.push(cue.channel ?? -1);
                 cueInstruments.push(cue.instrument !== undefined ? cue.instrument : -1);
                 cueNotes.push(cue.note || '');
                 cueRowMods.push(cue.rowMod || 0);
@@ -120,6 +145,20 @@ export function fireScoreCue(id: string): boolean {
     return true;
 }
 
+/**
+ * The garden heard a planted note on `step` (0..15) while the player stands in `biome`: fire every
+ * garden cue addressed to that step and biome, as a tracker row would (same event, same day/night
+ * gates, same `unlock` rule). Returns how many fired. Allocation-free; called once per heard step.
+ */
+export function fireGardenStepCues(step: number, biome: string): number {
+    let fired = 0;
+    for (let i = 0; i < cueIds.length; i++) {
+        if (cueGardenSteps[i] !== step || cueBiomes[i] !== biome) continue;
+        if (fireScoreCue(cueIds[i])) fired++;
+    }
+    return fired;
+}
+
 export function updateLivingScore(
     audioSystem: AudioSystem,
     dayNightBias: number,
@@ -150,6 +189,7 @@ export function updateLivingScore(
     const marketGate = 1.0 - dayNightBias;
 
     for (let i = 0; i < cueChannels.length; i++) {
+        if (cueGardenSteps[i] >= 0) continue; // a garden cue: only a heard garden step fires it
         const channel = cueChannels[i];
         const src = channels[channel];
         if (!src) continue;

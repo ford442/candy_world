@@ -5,9 +5,9 @@
  * `playGardenNote` picks per note: while `GardenOutput.dsp` is set (the worklet loaded and
  * healthy) the note goes to the engine's garden patch (`GARDEN_PATCH`, `dsp-patches.ts`); in a
  * `?no_dsp` build, with no `candy_dsp.wasm`, after a worklet failure or before it has loaded, it
- * goes to the soundtrack's own `SynthVoice` (`out.synth`): chimes and the kick through its
- * generative channels, the snare and hat through a short filtered noise burst (SynthVoice has no
- * noise voice a channel can reach).
+ * goes to the soundtrack's own `SynthVoice` (`out.synth`): chimes, the kick, the bass root and the
+ * arp vine through its generative channels, the snare and hat through a short filtered noise burst
+ * (SynthVoice has no noise voice a channel can reach).
  *
  * The same `GardenOutput` the generative engine plays through, so the garden sits on the same
  * master bus and moves with the same volume.
@@ -17,8 +17,16 @@ import { GARDEN_PATCH, type GardenInstrument } from '../generative/dsp-patches.t
 import type { GardenOutput } from '../generative/generative-engine.ts';
 import { CHROMATIC } from '../generative/scales.ts';
 
-/** SynthVoice channels (`CHANNEL_VOICES`): 0 is the kick, 4 a high sine pluck. */
-const SYNTH_CHANNEL: Record<'chime' | 'kick', number> = { chime: 4, kick: 0 };
+/**
+ * SynthVoice channels (`CHANNEL_VOICES`): 0 is the kick, 3 a triangle arpeggio, 4 a high sine
+ * pluck, 5 a sawtooth pad (the bass root's fallback: filtered, and low in its own register).
+ */
+const SYNTH_CHANNEL: Record<'chime' | 'kick' | 'bass' | 'arp', number> = {
+    chime: 4,
+    kick: 0,
+    bass: 5,
+    arp: 3,
+};
 
 /** Note name (`C#4`) of a MIDI number, the form `SynthVoice.playNote` takes. */
 export function midiToNoteName(midi: number): string {

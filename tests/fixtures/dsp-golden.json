@@ -17,6 +17,14 @@
             "rmsDb": -33.524,
             "centroidHz": 15127.1
         },
+        "garden-bass": {
+            "rmsDb": -24.411,
+            "centroidHz": 109.4
+        },
+        "garden-arp": {
+            "rmsDb": -35.097,
+            "centroidHz": 1954.4
+        },
         "sine-a4": {
             "rmsDb": -20.394,
             "centroidHz": 441.2
