@@ -545,8 +545,9 @@ await preRun('index.html served with COOP same-origin + COEP require-corp', asyn
     const h = summary.build.pageHeaders;
     assert(h && h.status === 200, `status ${h?.status}`);
     assert(h.coop === 'same-origin', `COOP=${h.coop}`);
-    const coep = String(h.coep ?? '').split(/\s*,\s*/);
-    assert(coep.length > 0 && coep.every((v) => v === 'require-corp'), `COEP=${h.coep}`);
+    // Exactly one value: a doubled header ("require-corp, require-corp") is
+    // invalid to the browser and leaves crossOriginIsolated false.
+    assert(h.coep === 'require-corp', `COEP=${h.coep} (want exactly one require-corp)`);
 });
 if (EXPECT_SHA) {
     await preRun(`BUILD_INFO.json names ${EXPECT_SHA.slice(0, 12)}`, async () => {

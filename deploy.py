@@ -7,13 +7,17 @@ Customize the constants at the top for your project.
 
 Usage:
   1. Build your project:  npm run build   (or python build, etc.)
-  2. python deploy.py [--prefix <sub/folder>] [--dry-run]
+  2. python deploy.py [--prefix <sub/folder>] [--dry-run] [--no-size-skip]
 
   --dry-run  Build the zip in memory exactly as a real deploy does, print the
              file count, compressed size and target folder, then exit 0 with no
              network call (no health check, no remote-size diff, no upload).
              Because the remote-size diff is skipped, the archive holds every
              file, i.e. an upper bound on what a real deploy would send.
+  --no-size-skip  Send every file even when the remote copy has the same size.
+             Use it whenever a different build goes over an existing folder
+             (stable/, a rollback): index.html keeps its size when only chunk
+             hashes change, so the size diff would leave the old one live.
 
 This script contacts https://storage.noahcohn.com (your Contabo storage manager)
 to upload your entire build as a single zip archive.  The server extracts it and
@@ -99,7 +103,8 @@ def build_zip(build_path: Path, skip_sizes=None) -> bytes:
     return buf.getvalue()
 
 
-def deploy_bundle(build_path: Path, subfolder: str = "", dry_run: bool = False) -> bool:
+def deploy_bundle(build_path: Path, subfolder: str = "", dry_run: bool = False,
+                  size_skip: bool = True) -> bool:
     """Zip the build and upload it as a single bundle."""
     target_folder = DEPLOY_FOLDER or PROJECT_NAME
     if subfolder:
@@ -126,8 +131,12 @@ def deploy_bundle(build_path: Path, subfolder: str = "", dry_run: bool = False) 
     if "target_folder" in locals() and target_folder:
         target_folder_for_sizes = target_folder
     target_site_for_sizes = globals().get("DEPLOY_TARGET", "test")
-    print("Checking remote file sizes...")
-    skip_sizes = fetch_remote_sizes(target_folder_for_sizes, target_site_for_sizes)
+    if size_skip:
+        print("Checking remote file sizes...")
+        skip_sizes = fetch_remote_sizes(target_folder_for_sizes, target_site_for_sizes)
+    else:
+        print("--no-size-skip: sending every file")
+        skip_sizes = None
     zip_bytes = build_zip(build_path, skip_sizes)
     print(f"Archive size: {len(zip_bytes) / 1024:.1f} KB\n")
 
@@ -192,7 +201,8 @@ def main():
         subfolder = sys.argv[i + 1]
 
     print()
-    success = deploy_bundle(build_path, subfolder, dry_run)
+    success = deploy_bundle(build_path, subfolder, dry_run,
+                            size_skip="--no-size-skip" not in sys.argv)
 
     if dry_run:
         print("\n=== Dry run complete ===")
