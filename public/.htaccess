@@ -21,3 +21,15 @@
 # default is a directory listing.
 DirectoryIndex index.html
 Options -Indexes
+
+# 5. Caching. Vite hashes everything under chunks/, wasm/, assets/ and
+# images/, so those never change at a URL and can be cached for a year.
+# Everything else (index.html, BUILD_INFO.json, the unhashed root-level
+# candy_native*.wasm / candy_dsp.wasm, public/js/*) must revalidate, so a
+# redeploy never pairs a stale index.html with new chunks.
+<IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+    <If "%{REQUEST_URI} =~ m#/(chunks|wasm|assets|images)/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>
