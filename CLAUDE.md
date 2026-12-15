@@ -466,6 +466,7 @@ npm run optimize        # Apply all optimizations (experimental)
 - **Authoring**: `docs/AUTHORING.md` — Build mode, world commands, the WorldDocument command log
 - **Shared worlds**: `docs/SHARED_WORLDS.md` — Publishing, share links, the co-editing protocol and conflict model, RLS
 - **Music Garden**: `docs/MUSIC_GARDEN.md` — The garden DSP engine (AudioWorklet + C++), patches, event transports, timing, and the planned flora slices
+- **Rainbow**: `docs/RAINBOW_OPTICS.md` — The optical model (bow angles, dispersion, scattering table) behind the sky rainbow, and when it forms
 - **Tests**: `tests/README.md` — Detailed test documentation
 - **Copilot Instructions**: `.github/copilot-instructions.md` — Visual style, materials, TSL usage
 - **Map Generation**: `tools/map-generator/` — Custom terrain generation tool

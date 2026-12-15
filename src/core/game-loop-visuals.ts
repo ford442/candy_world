@@ -4,6 +4,7 @@ import { uAuroraIntensity, uAuroraColor } from '../foliage/aurora.ts';
 import { uChromaticIntensity } from '../foliage/chromatic-nodes.ts';
 import { uAudioLow, uAudioHigh, uGlitchIntensity, uTime } from '../foliage/index.ts';
 import { nightMarketBatcher } from '../foliage/night-market-batcher.ts';
+import { updateRainbowSky, type RainbowWeatherInput } from '../foliage/rainbow.ts';
 import {
     uSkyTopColor,
     uSkyBottomColor,
@@ -85,6 +86,8 @@ const _windInput: WindUpdateInput = {
     stormIntensity: 0,
     seasonGustScale: 1,
 };
+
+const _rainbowWeather: RainbowWeatherInput = { state: WeatherState.CLEAR, intensity: 0, clearingTimer: 0 };
 
 export function updateVisualsPhase(
     delta: number,
@@ -199,6 +202,12 @@ export function updateVisualsPhase(
     const sunArc = getSunArcAngle(cyclePos);
     _scratchSunVector.set(Math.cos(sunArc), Math.sin(sunArc), 0.5).normalize();
     _scratchLightDir.copy(_scratchSunVector).multiplyScalar(-1);
+
+    // Rainbow: placed by the optics around the antisolar point of this sun.
+    _rainbowWeather.state = weatherState;
+    _rainbowWeather.intensity = weatherIntensity;
+    _rainbowWeather.clearingTimer = weatherSystemRef ? weatherSystemRef.rainbowTimer : 0;
+    updateRainbowSky(weatherSystemRef ? weatherSystemRef.rainbow : null, _scratchSunVector, _rainbowWeather);
 
     if (sunLightRef) {
         const isSunUp = _scratchSunVector.y > -0.2;
