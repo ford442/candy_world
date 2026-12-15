@@ -8,7 +8,8 @@ import {
     uCloudLightningStrength,
     uCloudLightningColor,
 } from '../../foliage/clouds.ts';
-import { createRainbow, uRainbowOpacity } from '../../foliage/index.ts';
+import { createRainbow } from '../../foliage/index.ts';
+import { CLEARING_MIST_SECONDS } from '../../foliage/rainbow-optics.ts';
 import { createIntegratedRain, createIntegratedSpores } from '../../particles/compute-integration.ts';
 import type { ComputeParticleSystem as Phase4ComputeSystem } from '../../particles/compute-particles-types.ts';
 import {
@@ -98,8 +99,6 @@ export class EffectsManager {
     initRainbow(): void {
         this.disposeRainbow();
         this.state.rainbow = createRainbow();
-        this.state.rainbow.position.set(0, -20, -100);
-        this.state.rainbow.scale.setScalar(2.0);
         this.scene.add(this.state.rainbow);
     }
 
@@ -194,7 +193,10 @@ export class EffectsManager {
     }
 
     /**
-     * Update rainbow fade in/out
+     * Count down the post-storm clearing window: drops still hang in the air
+     * for CLEARING_MIST_SECONDS after a storm ends. The bow itself (strength,
+     * position, visibility) is driven from the rendered sun in
+     * core/game-loop-visuals.ts through updateRainbowSky().
      */
     updateRainbow(
         dt: number,
@@ -204,19 +206,9 @@ export class EffectsManager {
     ): number {
         // Start rainbow timer when transitioning from STORM to non-STORM
         if (lastState === WeatherState.STORM && currentState !== WeatherState.STORM) {
-            rainbowTimer = 45.0;
+            rainbowTimer = CLEARING_MIST_SECONDS;
         }
-
-        if (rainbowTimer > 0) {
-            rainbowTimer -= dt;
-            let opacity = 1.0;
-            if (rainbowTimer > 40.0) opacity = (45.0 - rainbowTimer) / 5.0;
-            else if (rainbowTimer < 5.0) opacity = rainbowTimer / 5.0;
-            if (uRainbowOpacity) uRainbowOpacity.value = opacity * 0.6;
-        } else {
-            if (uRainbowOpacity) uRainbowOpacity.value = 0.0;
-        }
-
+        if (rainbowTimer > 0) rainbowTimer = Math.max(0, rainbowTimer - dt);
         return rainbowTimer;
     }
 

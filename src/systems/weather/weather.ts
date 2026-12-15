@@ -210,7 +210,9 @@ export class WeatherSystem {
         this.rainbowTimer = effectsState.rainbowTimer;
 
         this.effectsManager.initLightning();
-        this.effectsManager.initRainbow();
+        // Through the wrapper so this.rainbow points at the mesh (read above, it is
+        // still null); the visuals phase drives the bow through it.
+        this.initRainbow();
         this.effectsManager.initAurora();
 
         this.lastState = WeatherState.CLEAR;
