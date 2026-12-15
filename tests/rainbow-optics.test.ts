@@ -164,7 +164,11 @@ test('the bow tracks the antisolar point through the day', () => {
         let best = -1;
         let bestAlt = 0;
         for (let alt = 0; alt <= 60; alt += 0.05) {
-            view.set(Math.cos(alt * DEG) * Math.cos(az), Math.sin(alt * DEG), Math.cos(alt * DEG) * Math.sin(az));
+            view.set(
+                Math.cos(alt * DEG) * Math.cos(az),
+                Math.sin(alt * DEG),
+                Math.cos(alt * DEG) * Math.sin(az)
+            );
             const v = skyRadiance(view, sun);
             if (v > best) {
                 best = v;
@@ -174,7 +178,10 @@ test('the bow tracks the antisolar point through the day', () => {
         // The top of the primary stands ~42° above the antisolar point, which
         // is as far below the horizon as the sun is above it.
         const expected = peakDeg(lut, LUM, 35, 46) - elevation;
-        assert.ok(Math.abs(bestAlt - expected) < 0.2, `p=${p.toFixed(0)} elev ${elevation.toFixed(1)}: ${bestAlt} vs ${expected}`);
+        assert.ok(
+            Math.abs(bestAlt - expected) < 0.2,
+            `p=${p.toFixed(0)} elev ${elevation.toFixed(1)}: ${bestAlt} vs ${expected}`
+        );
         checked++;
     }
     assert.ok(checked > 10, `checked ${checked} sun positions`);
@@ -229,10 +236,17 @@ test('updateRainbowSky drives the dome uniforms and visibility', () => {
     updateRainbowSky(mesh, sun, { state: 'storm', intensity: 1, clearingTimer: 0 });
     assert.equal(mesh.visible, false, 'heavy overcast');
 
-    const strength = updateRainbowSky(mesh, sun, { state: 'clear', intensity: 0, clearingTimer: 20 });
+    const strength = updateRainbowSky(mesh, sun, {
+        state: 'clear',
+        intensity: 0,
+        clearingTimer: 20,
+    });
     assert.ok(strength > 0.3 && mesh.visible, 'after the storm');
     assert.equal(isRainbowLutBuilt(), true, 'table built on first bow');
-    assert.ok((uRainbowSunDir.value as THREE.Vector3).distanceTo(sun) < 1e-9, 'sun direction uploaded');
+    assert.ok(
+        (uRainbowSunDir.value as THREE.Vector3).distanceTo(sun) < 1e-9,
+        'sun direction uploaded'
+    );
     assert.equal(uRainbowIntensity.value, strength);
 
     mesh.geometry.dispose();

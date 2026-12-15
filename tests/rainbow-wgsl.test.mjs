@@ -74,8 +74,14 @@ function validate(stage, code) {
     if (!NAGA) return;
     const file = join(wgslDir, `${stage}.wgsl`);
     writeFileSync(file, code);
-    const r = spawnSync('naga', [file], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
-    assert(r.status === 0, `${stage} WGSL passes naga${r.status === 0 ? '' : ` — ${(r.stderr || '').slice(0, 300)}`}`);
+    const r = spawnSync('naga', [file], {
+        encoding: 'utf8',
+        env: { ...process.env, NO_COLOR: '1' },
+    });
+    assert(
+        r.status === 0,
+        `${stage} WGSL passes naga${r.status === 0 ? '' : ` — ${(r.stderr || '').slice(0, 300)}`}`
+    );
 }
 
 console.log('🌈 Rainbow dome WGSL build');
@@ -100,7 +106,10 @@ try {
 }
 
 if (fragment) {
-    assert(/acos\s*\(/.test(fragment), 'fragment computes the angle from the antisolar point (acos)');
+    assert(
+        /acos\s*\(/.test(fragment),
+        'fragment computes the angle from the antisolar point (acos)'
+    );
     assert(/textureSample/.test(fragment), 'fragment samples the scattering table with filtering');
     assert(/cameraPosition/.test(fragment + vertex), 'view ray is built from the camera position');
     validate('vertex', vertex);
@@ -112,7 +121,9 @@ const m = mesh.material;
 assert(m.fog === false, 'dome ignores fog (the sky sphere behind it is fully fogged)');
 assert(m.depthWrite === false && m.transparent === true, 'transparent, no depth write');
 assert(
-    m.blending === THREE.CustomBlending && m.blendSrc === THREE.OneFactor && m.blendDst === THREE.OneMinusSrcAlphaFactor,
+    m.blending === THREE.CustomBlending &&
+        m.blendSrc === THREE.OneFactor &&
+        m.blendDst === THREE.OneMinusSrcAlphaFactor,
     'blend: scattered light added over the partly blocked background'
 );
 

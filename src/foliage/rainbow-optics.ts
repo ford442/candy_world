@@ -105,17 +105,27 @@ function lobe(x: number, mu: number, s1: number, s2: number): number {
  * Sloan & Shirley, "Simple Analytic Approximations to the CIE XYZ Color
  * Matching Functions" (JCGT 2013). Writes X, Y, Z into `out`.
  */
-export function cieXyz(wavelengthNm: number, out: [number, number, number]): [number, number, number] {
+export function cieXyz(
+    wavelengthNm: number,
+    out: [number, number, number]
+): [number, number, number] {
     const l = wavelengthNm;
     out[0] =
-        1.056 * lobe(l, 599.8, 37.9, 31.0) + 0.362 * lobe(l, 442.0, 16.0, 26.7) - 0.065 * lobe(l, 501.1, 20.4, 26.2);
+        1.056 * lobe(l, 599.8, 37.9, 31.0) +
+        0.362 * lobe(l, 442.0, 16.0, 26.7) -
+        0.065 * lobe(l, 501.1, 20.4, 26.2);
     out[1] = 0.821 * lobe(l, 568.8, 46.9, 40.5) + 0.286 * lobe(l, 530.9, 16.3, 31.1);
     out[2] = 1.217 * lobe(l, 437.0, 11.8, 36.0) + 0.681 * lobe(l, 459.0, 26.0, 13.8);
     return out;
 }
 
 /** CIE XYZ to linear sRGB (D65). Components can be negative (out of gamut). */
-export function xyzToLinearSrgb(x: number, y: number, z: number, out: [number, number, number]): [number, number, number] {
+export function xyzToLinearSrgb(
+    x: number,
+    y: number,
+    z: number,
+    out: [number, number, number]
+): [number, number, number] {
     out[0] = 3.2406 * x - 1.5372 * y - 0.4986 * z;
     out[1] = -0.9689 * x + 1.8758 * y + 0.0415 * z;
     out[2] = 0.0557 * x - 0.204 * y + 1.057 * z;
@@ -210,7 +220,9 @@ export function buildRainbowLut(opts: RainbowLutOptions = {}): RainbowLut {
             const x = -sunR + ((s + 0.5) / sub) * 2 * sunR;
             const disc = Math.sqrt(Math.max(0, 1 - (x / sunR) ** 2));
             const d = j * stepDeg - x;
-            v += disc * (blur > 0 ? Math.exp(-0.5 * (d / blur) ** 2) : Math.abs(d) < stepDeg / 2 ? 1 : 0);
+            v +=
+                disc *
+                (blur > 0 ? Math.exp(-0.5 * (d / blur) ** 2) : Math.abs(d) < stepDeg / 2 ? 1 : 0);
         }
         kernel[j + half] = v;
         kSum += v;
@@ -356,7 +368,10 @@ export function airMass(elevationRad: number): number {
 export function rainbowStrength(c: RainbowConditions): number {
     const elevDeg = c.sunElevationRad / DEG;
     // Fraction of the sun's disc above the horizon.
-    const discT = Math.min(1, Math.max(0, (elevDeg + SUN_ANGULAR_RADIUS_DEG) / (2 * SUN_ANGULAR_RADIUS_DEG)));
+    const discT = Math.min(
+        1,
+        Math.max(0, (elevDeg + SUN_ANGULAR_RADIUS_DEG) / (2 * SUN_ANGULAR_RADIUS_DEG))
+    );
     const disc = discT * discT * (3 - 2 * discT);
     if (disc <= 0) return 0;
     const transmittance = Math.exp(-ATMOSPHERE_OPTICAL_DEPTH * airMass(c.sunElevationRad));

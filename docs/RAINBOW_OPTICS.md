@@ -7,13 +7,13 @@ bow, Alexander's dark band and the colour order all come out of that one
 lookup, and the bow follows the sun through the day without anything having to
 move it.
 
-| File | Role |
-| --- | --- |
-| `src/foliage/rainbow-optics.ts` | The model. Pure TypeScript with no three.js, so it runs in Node tests: dispersion, ray geometry, Fresnel, colour, the angular lookup table, and the visibility conditions |
-| `src/foliage/rainbow.ts` | The sky dome: the TSL material, the half-float table texture, and `updateRainbowSky()` (the per-frame drive) |
-| `src/core/game-loop-visuals.ts` | Calls `updateRainbowSky()` with the rendered sun vector and the weather |
-| `src/systems/weather/weather-effects.ts` | Creates the dome and counts down the post-storm clearing window (`rainbowTimer`) |
-| `tests/rainbow-optics.test.ts`, `tests/rainbow-wgsl.test.mjs` | `npm run test:rainbow` (part of `test:fast`) |
+| File                                                          | Role                                                                                                                                                                      |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/foliage/rainbow-optics.ts`                               | The model. Pure TypeScript with no three.js, so it runs in Node tests: dispersion, ray geometry, Fresnel, colour, the angular lookup table, and the visibility conditions |
+| `src/foliage/rainbow.ts`                                      | The sky dome: the TSL material, the half-float table texture, and `updateRainbowSky()` (the per-frame drive)                                                              |
+| `src/core/game-loop-visuals.ts`                               | Calls `updateRainbowSky()` with the rendered sun vector and the weather                                                                                                   |
+| `src/systems/weather/weather-effects.ts`                      | Creates the dome and counts down the post-storm clearing window (`rainbowTimer`)                                                                                          |
+| `tests/rainbow-optics.test.ts`, `tests/rainbow-wgsl.test.mjs` | `npm run test:rainbow` (part of `test:fast`)                                                                                                                              |
 
 ## Angles
 
@@ -30,10 +30,10 @@ from the **antisolar point** (the direction straight away from the sun). `D` is
 stationary where `cos² i = (n² − 1) / (k² + 2k)`. Rays bunch up there (a
 caustic), and that bunching is the bright bow:
 
-| | k | θ for red (700 nm) | θ for violet (400 nm) | Colour order |
-| --- | --- | --- | --- | --- |
-| Primary | 1 | 42.5° | 40.7° | red outside, violet inside |
-| Secondary | 2 | 50.1° | 53.4° | violet outside, red inside |
+|           | k   | θ for red (700 nm) | θ for violet (400 nm) | Colour order               |
+| --------- | --- | ------------------ | --------------------- | -------------------------- |
+| Primary   | 1   | 42.5°              | 40.7°                 | red outside, violet inside |
+| Secondary | 2   | 50.1°              | 53.4°                 | violet outside, red inside |
 
 All primary rays land inside the primary's angle, and all secondary rays land
 outside the secondary's. Between the two bows (about 42.5° to 50°) no
@@ -106,12 +106,12 @@ nothing is added, so the band ends up darker than the sky on either side of it.
 `aboveHorizon` fades the bow out over the last few degrees below the horizon,
 so it never draws into the void past the world's edge (terrain covers the rest).
 
-| Uniform | Default | Meaning |
-| --- | --- | --- |
-| `uRainbowSunDir` | from the cycle | unit vector toward the sun, the same `_scratchSunVector` the sun glow and lights use |
-| `uRainbowIntensity` | 0 | `rainbowStrength()` for this frame |
-| `uRainbowBrightness` | 0.9 | scene-linear radiance of the primary peak at full strength |
-| `uRainbowExtinction` | 0.2 | share of background light the drops block at full strength |
+| Uniform              | Default        | Meaning                                                                              |
+| -------------------- | -------------- | ------------------------------------------------------------------------------------ |
+| `uRainbowSunDir`     | from the cycle | unit vector toward the sun, the same `_scratchSunVector` the sun glow and lights use |
+| `uRainbowIntensity`  | 0              | `rainbowStrength()` for this frame                                                   |
+| `uRainbowBrightness` | 0.9            | scene-linear radiance of the primary peak at full strength                           |
+| `uRainbowExtinction` | 0.2            | share of background light the drops block at full strength                           |
 
 The table is a half-float texture (r32float cannot be filtered on WebGPU, and
 1801 texels fits WebGL2's 2048 minimum), so the WebGL2 fallback draws the same
@@ -145,12 +145,12 @@ point overhead the antisolar point against that formula.
 
 `rainbowConditionsFromWeather()` maps the game's weather onto those inputs:
 
-| Weather | Cloud cover | Drops | Result |
-| --- | --- | --- | --- |
-| `rain` | 0.3 + 0.45 · intensity | intensity | a sunny shower: visible, dimmer in heavy rain |
-| `storm` | 0.85 + 0.15 · intensity | intensity | overcast: strongly attenuated, gone at full intensity |
-| `clear` after a storm | 0.15 | clearing mist | the classic clearing-storm rainbow |
-| `clear` | 0.15 | 0 | no drops, no bow |
+| Weather               | Cloud cover             | Drops         | Result                                                |
+| --------------------- | ----------------------- | ------------- | ----------------------------------------------------- |
+| `rain`                | 0.3 + 0.45 · intensity  | intensity     | a sunny shower: visible, dimmer in heavy rain         |
+| `storm`               | 0.85 + 0.15 · intensity | intensity     | overcast: strongly attenuated, gone at full intensity |
+| `clear` after a storm | 0.15                    | clearing mist | the classic clearing-storm rainbow                    |
+| `clear`               | 0.15                    | 0             | no drops, no bow                                      |
 
 The clearing mist is a 45 s window that starts when a storm ends
 (`CLEARING_MIST_SECONDS`), fading in over 5 s and out over the last 5 s

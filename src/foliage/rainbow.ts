@@ -12,7 +12,16 @@
 // are in front of that haze anyway.
 
 import * as THREE from 'three';
-import { acos, cameraPosition, dot, positionWorld, smoothstep, texture, uniform, vec2 } from 'three/tsl';
+import {
+    acos,
+    cameraPosition,
+    dot,
+    positionWorld,
+    smoothstep,
+    texture,
+    uniform,
+    vec2,
+} from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
     buildRainbowLut,
@@ -49,7 +58,13 @@ const LUT_WIDTH = Math.round(RAINBOW_LUT_MAX_DEG / RAINBOW_LUT_STEP_DEG) + 1;
 // see biome-uniforms.ts). 1801 texels stays under WebGL2's 2048 minimum. The
 // texels stay zero until a bow is first needed: most sessions never see one.
 const lutHalf = new Uint16Array(LUT_WIDTH * 4);
-const lutTexture = new THREE.DataTexture(lutHalf, LUT_WIDTH, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+const lutTexture = new THREE.DataTexture(
+    lutHalf,
+    LUT_WIDTH,
+    1,
+    THREE.RGBAFormat,
+    THREE.HalfFloatType
+);
 lutTexture.minFilter = THREE.LinearFilter;
 lutTexture.magFilter = THREE.LinearFilter;
 lutTexture.wrapS = THREE.ClampToEdgeWrapping;

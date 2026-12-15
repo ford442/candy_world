@@ -87,7 +87,11 @@ const _windInput: WindUpdateInput = {
     seasonGustScale: 1,
 };
 
-const _rainbowWeather: RainbowWeatherInput = { state: WeatherState.CLEAR, intensity: 0, clearingTimer: 0 };
+const _rainbowWeather: RainbowWeatherInput = {
+    state: WeatherState.CLEAR,
+    intensity: 0,
+    clearingTimer: 0,
+};
 
 export function updateVisualsPhase(
     delta: number,
@@ -207,7 +211,11 @@ export function updateVisualsPhase(
     _rainbowWeather.state = weatherState;
     _rainbowWeather.intensity = weatherIntensity;
     _rainbowWeather.clearingTimer = weatherSystemRef ? weatherSystemRef.rainbowTimer : 0;
-    updateRainbowSky(weatherSystemRef ? weatherSystemRef.rainbow : null, _scratchSunVector, _rainbowWeather);
+    updateRainbowSky(
+        weatherSystemRef ? weatherSystemRef.rainbow : null,
+        _scratchSunVector,
+        _rainbowWeather
+    );
 
     if (sunLightRef) {
         const isSunUp = _scratchSunVector.y > -0.2;
