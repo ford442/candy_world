@@ -159,18 +159,19 @@ function createCloudMaterial() {
     // Note: createJuicyRimLight adds its own audio pulse and color shift
     const juicyRim = createJuicyRimLight(rimColor, rimIntensity, rimPower, normalWorld);
 
-    // Fake Rainbow Sheen (Optical effect)
-    // Only visible when looking at grazing angles (Fresnel)
+    // Candy-glaze sheen: iridescence at grazing angles (Fresnel), in the same
+    // palette the sky rainbow is drawn in. The music drives it
+    // (uCloudRainbowIntensity) and a visible bow adds to it, so the clouds
+    // and the bow glow together under the same weather.
     const viewDir = normalize(cameraPosition.sub(positionWorld));
     const NdotV = abs(dot(normalWorld, viewDir));
     const fresnel = float(1.0).sub(NdotV).pow(float(2.0));
 
-    const irisR = sin(fresnel.mul(10.0));
-    const irisG = sin(fresnel.mul(10.0).add(2.0));
-    const irisB = sin(fresnel.mul(10.0).add(4.0));
-    const rainbowColor = vec3(irisR, irisG, irisB).mul(0.5).add(0.5);
-
-    const rainbowSheen = rainbowColor.mul(uCloudRainbowIntensity).mul(fresnel);
+    const rainbowColor = candyIris(fresnel.mul(1.6));
+    const sheenAmount = uCloudRainbowIntensity.add(rainbowCloudSheenBoost());
+    const rainbowSheen = rainbowColor.mul(sheenAmount).mul(fresnel);
+    // The bow itself on clouds at its angle (fogbow-pale, edges first).
+    const bowGlow = rainbowCloudGlow(fresnel);
 
     // Ambient Occlusion Approximation
     // Darken the bottom of the cloud (y < 0)
@@ -221,6 +222,7 @@ function createCloudMaterial() {
     material.emissiveNode = lightningGlow
         .add(juicyRim.mul(stormDarkness))
         .add(rainbowSheen.mul(stormDarkness))
+        .add(bowGlow.mul(stormDarkness))
         .add(crystalRim)
         .add(candyBody.mul(melodyGlow));
 
@@ -252,6 +254,7 @@ import {
     applyStandardDeformation,
     uPlayerVelocity,
 } from './material-core.ts';
+import { candyIris, rainbowCloudGlow, rainbowCloudSheenBoost } from './rainbow.ts';
 import { uSkyDarkness, uTwilight } from './sky.ts';
 
 // --- Cloud Batcher ---
