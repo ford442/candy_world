@@ -198,7 +198,12 @@ test('updateRainbowSky drives the grade; the physical table is built only on req
     const mesh = createRainbow();
     const sun = new THREE.Vector3(Math.cos(8 * DEG), Math.sin(8 * DEG), 0).normalize();
 
-    updateRainbowSky(mesh, sun, { state: 'clear', intensity: 0, clearingTimer: 20 });
+    updateRainbowSky(mesh, sun, {
+        state: 'clear',
+        intensity: 0,
+        clearingTimer: 20,
+        cloudDensity: 1,
+    });
     assert.ok(mesh.visible);
     assert.equal(isRainbowLutBuilt(), true, 'candy table built on first bow');
     assert.equal(isPhysicalRainbowLutBuilt(), false, 'physical table not built while unused');
@@ -207,12 +212,22 @@ test('updateRainbowSky drives the grade; the physical table is built only on req
     const tint = uRainbowTint.value as THREE.Vector3;
     assert.ok(tint.x > tint.y && tint.y > tint.z, 'low sun: warm');
 
-    updateRainbowSky(mesh, sun, { state: 'rain', intensity: 0.15, clearingTimer: 0 });
+    updateRainbowSky(mesh, sun, {
+        state: 'rain',
+        intensity: 0.15,
+        clearingTimer: 0,
+        cloudDensity: 1,
+    });
     assert.ok((uRainbowVividness.value as number) < 1, 'drizzle: paler');
     assert.ok((uRainbowPatchiness.value as number) > 0.5, 'drizzle: patchy');
 
     uRainbowCandy.value = 0.5;
-    updateRainbowSky(mesh, sun, { state: 'rain', intensity: 0.6, clearingTimer: 0 });
+    updateRainbowSky(mesh, sun, {
+        state: 'rain',
+        intensity: 0.6,
+        clearingTimer: 0,
+        cloudDensity: 1,
+    });
     assert.equal(isPhysicalRainbowLutBuilt(), true, 'physical table built once mixed in');
     uRainbowCandy.value = 1;
 

@@ -434,13 +434,17 @@ export function rainbowStrength(c: RainbowConditions): number {
 /**
  * Cloud cover and drop density for the game's weather states (string values of
  * WeatherState). A clear sky after a storm still holds the storm's drops, given
- * as `clearingMist` (0..1). Writes into `out` when given (no allocation).
+ * as `clearingMist` (0..1). `cloudDeck` (0..1, WeatherSystem.cloudDensity) is
+ * the share of the cloud deck still standing: shooting clouds thins it, which
+ * scales the weather's cover down and lets the sun through to the rain.
+ * Writes into `out` when given (no allocation).
  */
 export function rainbowConditionsFromWeather(
     state: string,
     intensity: number,
     clearingMist: number,
     sunElevationRad: number,
+    cloudDeck: number = 1,
     out: RainbowConditions = { sunElevationRad: 0, dropletDensity: 0, cloudCover: 0 }
 ): RainbowConditions {
     const i = Math.min(1, Math.max(0, intensity));
@@ -459,7 +463,7 @@ export function rainbowConditionsFromWeather(
     }
     out.sunElevationRad = sunElevationRad;
     out.dropletDensity = Math.max(dropletDensity, Math.min(1, Math.max(0, clearingMist)));
-    out.cloudCover = cloudCover;
+    out.cloudCover = cloudCover * Math.min(1, Math.max(0, cloudDeck));
     return out;
 }
 
