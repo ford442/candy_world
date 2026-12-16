@@ -27,6 +27,28 @@ try {
         hasTouch: true,
         isMobile: true,
     });
+    // A fake Standard-mapping pad from boot, for the palette's pad path (LB, stick aim, A, B).
+    await context.addInitScript(() => {
+        const pad = {
+            index: 0,
+            id: 'Fake Pad (STANDARD GAMEPAD Vendor: 045e Product: 0b13)',
+            mapping: 'standard',
+            connected: true,
+            timestamp: 0,
+            axes: [0, 0, 0, 0],
+            buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })),
+        };
+        window.__fakePad = pad;
+        Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true });
+        window.__said = [];
+        new MutationObserver((records) => {
+            for (const r of records) {
+                const node = r.target.nodeType === 3 ? r.target.parentElement : r.target;
+                const t = node?.textContent?.trim();
+                if (t && node.closest?.('#a11y-announcer-polite')) window.__said.push(t);
+            }
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
     const page = await context.newPage();
     const errors = [];
     page.on('console', (m) => {
@@ -180,6 +202,82 @@ try {
     await page.waitForTimeout(300);
     assert.ok(await shown('#touch-controls'), 'the next touch brings it back');
     console.log('✓ overlay follows the last device');
+
+    // --- The radial build palette ---------------------------------------------
+    const title = () =>
+        page.evaluate(() => document.querySelector('#radial-palette .radial-title')?.textContent ?? null);
+    const slices = () => page.locator('#radial-palette .radial-slice');
+    const tapCenter = async (loc) => {
+        const b = await loc.boundingBox();
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    };
+
+    // Build mode from the HUD's build slot, by touch; the 🎨 button appears.
+    await tapCenter(page.locator('#ability-build'));
+    await page.waitForFunction(() => window.__smokeProbe().buildMode === true, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    assert.ok(await shown('.touch-btn-palette'), 'build mode shows the 🎨 palette button on touch');
+
+    // Touch: 🎨 opens the categories, a tap opens one, a tap picks a piece and closes.
+    await tapCenter(page.locator('.touch-btn-palette'));
+    await page.waitForSelector('#radial-palette', { timeout: 5000 });
+    assert.equal(await title(), 'Build palette', 'the palette opens on its categories');
+    assert.equal(await slices().count(), 6, 'six category slices');
+    await tapCenter(slices().nth(0));
+    await page.waitForTimeout(200);
+    assert.equal(await title(), 'Mushrooms', 'a tapped category opens its pieces');
+    // Not the piece already selected (the palette opens focused on it), so the pick shows.
+    const n = await slices().count();
+    const pick = slices().nth(n > 1 ? 1 : 0);
+    const pieceId = await pick.getAttribute('data-id');
+    await tapCenter(pick);
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#radial-palette').count(), 0, 'picking a piece closes the palette');
+    const selected = await page.evaluate(
+        () => document.querySelector('[data-type][aria-selected="true"]')?.getAttribute('data-type') ?? null
+    );
+    assert.equal(selected, pieceId, 'build mode selected the picked piece');
+    console.log(`✓ touch palette: picked ${pieceId}`);
+
+    // Touch hold on the look side opens it too; a tap outside the ring closes it.
+    await touch('touchStart', [[330, 200, 3]]);
+    await page.waitForTimeout(800);
+    await touch('touchEnd', []);
+    await page.waitForSelector('#radial-palette', { timeout: 5000 });
+    await page.touchscreen.tap(20, 120);
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#radial-palette').count(), 0, 'a tap outside the ring closes it');
+    console.log('✓ touch hold opened it; a tap outside closed it');
+
+    // Pad: LB opens it, the stick aims, A opens a category, B backs out twice.
+    const padSet = (fn) => page.evaluate(fn);
+    const tapPad = async (i) => {
+        await page.evaluate((b) => {
+            window.__fakePad.buttons[b] = { pressed: true, value: 1, touched: true };
+        }, i);
+        await page.waitForTimeout(120);
+        await page.evaluate((b) => {
+            window.__fakePad.buttons[b] = { pressed: false, value: 0, touched: false };
+        }, i);
+        await page.waitForTimeout(200);
+    };
+    await tapPad(4); // LB
+    await page.waitForSelector('#radial-palette', { timeout: 5000 });
+    await padSet(() => (window.__fakePad.axes[0] = 1)); // stick right
+    await page.waitForTimeout(250);
+    const aimed = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+    await padSet(() => (window.__fakePad.axes[0] = 0));
+    assert.equal(aimed, 'Flowers', 'the stick aims: right of six is the third slice');
+    await padSet(() => (window.__fakePad.axes[1] = -1)); // stick up
+    await page.waitForTimeout(250);
+    await padSet(() => (window.__fakePad.axes[1] = 0));
+    await tapPad(0); // A
+    assert.equal(await title(), 'Mushrooms', 'A opens the aimed category');
+    await tapPad(1); // B
+    assert.equal(await title(), 'Build palette', 'B goes back to the categories');
+    await tapPad(1); // B
+    assert.equal(await page.locator('#radial-palette').count(), 0, 'B again closes it');
+    console.log('✓ pad palette: LB, stick aim, A, B');
 
     assert.deepEqual(errors, [], 'no console errors');
     console.log('✓ touch live check passed');

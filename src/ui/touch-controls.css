@@ -67,14 +67,10 @@ body.touch-input #touch-controls.is-blocked {
 }
 
 .touch-btn-palette {
+    /* Under the pause button: the build toolbar owns the bottom of the screen. */
     display: none;
-    bottom: max(110px, env(safe-area-inset-bottom));
-    right: max(16px, env(safe-area-inset-right));
-}
-
-#touch-controls[data-side='right'] .touch-btn-palette {
-    right: auto;
-    left: max(16px, env(safe-area-inset-left));
+    top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+    right: max(12px, env(safe-area-inset-right));
 }
 
 #touch-controls.is-build .touch-btn-palette {

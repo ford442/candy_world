@@ -24,6 +24,13 @@ import {
     TouchDevice,
 } from '../src/core/input/actions/touch.ts';
 import { keyStates } from '../src/core/input/input-types.ts';
+import {
+    AIM_DEADZONE,
+    RadialModel,
+    radialSlice,
+    slicePosition,
+    type RadialNode,
+} from '../src/core/input/actions/radial.ts';
 
 let passed = 0;
 let failed = 0;
@@ -294,6 +301,94 @@ console.log('\nThe app layer: move becomes keyStates, look turns the camera');
     updateInputActions(false);
     check('releasing stops keyStates', !keyStates.forward);
     unbind();
+}
+
+console.log('\nRadial palette: slice math');
+{
+    check('up is slice 0', radialSlice(0, 1, 6) === 0);
+    check('right is a quarter of the way round (clockwise)', radialSlice(1, 0, 8) === 2);
+    check('down-left of 4 is slice 2 or 3 by its side', radialSlice(-0.1, -1, 4) === 2 && radialSlice(-1, -0.1, 4) === 3);
+    check('just left of up wraps to slice 0', radialSlice(-0.05, 1, 6) === 0);
+    check('inside the aim deadzone: no slice', radialSlice(AIM_DEADZONE * 0.9, 0, 6) === -1);
+    check('no slices: no slice', radialSlice(0, 1, 0) === -1);
+    let roundTrip = true;
+    for (let n = 1; n <= 9; n++) {
+        for (let i = 0; i < n; i++) {
+            const p = slicePosition(i, n);
+            // Layout is screen space (down is +y); aim is stick space (up is +y).
+            if (radialSlice(p.x, -p.y, n) !== i) roundTrip = false;
+        }
+    }
+    check('every laid-out slice is the one its direction aims at', roundTrip);
+}
+
+console.log('\nRadial palette: two levels');
+{
+    const leaf = (id: string): RadialNode => ({ id, label: id, icon: '·' });
+    const nodes: RadialNode[] = [
+        { id: 'mushrooms', label: 'Mushrooms', icon: '🍄', children: [leaf('mushroom'), leaf('glass_mushroom')] },
+        { id: 'trees', label: 'Trees', icon: '🌳', children: [leaf('pine'), leaf('palm'), leaf('willow')] },
+        { id: 'lights', label: 'Lights', icon: '🏮', children: [] },
+    ];
+    const m = new RadialModel(nodes, 'trees');
+    check('opens on the current category', m.focus() === 1 && m.depth() === 0 && m.parent() === null);
+    check('aiming up focuses the first category', m.aim(0, 1) && m.focus() === 0);
+    check('aiming inside the deadzone keeps the focus', !m.aim(0.1, 0.1) && m.focus() === 0);
+    check('an empty category does not open', m.confirm(2).kind === 'open' && m.depth() === 0);
+    m.confirm(1, 'palm');
+    check('confirming a category opens its pieces, on the current piece', m.depth() === 1 && m.parent()?.id === 'trees' && m.focus() === 1);
+    check('back returns to the categories', m.back().kind === 'open' && m.depth() === 0 && m.focus() === 1);
+    m.confirm();
+    const r = m.confirm(2);
+    check('confirming a piece picks it', r.kind === 'picked' && r.id === 'willow');
+    m.back();
+    check('back from the top closes', m.back().kind === 'closed');
+}
+
+console.log('\nRadial palette: one action for pad and touch');
+{
+    const { layer, dev, frame } = rig();
+    const opened: string[] = [];
+    layer.onPress('build.palette', () => opened.push(layer.lastDevice()));
+    const popBuild = layer.pushContext('build');
+    // An idle frame between taps, so each is a new press edge.
+    layer.press('pad:lb', 0, 'gamepad');
+    layer.release('pad:lb');
+    frame();
+    frame();
+    layer.press('ui:palette', 0, 'touch');
+    layer.release('ui:palette');
+    frame();
+    frame();
+    dev.down(1, RIGHT_X, Y);
+    frame(HOLD_MS + 10);
+    dev.up(1);
+    frame();
+    check('LB, the 🎨 button and a touch hold all open it', opened.join() === 'gamepad,touch,touch', opened.join());
+
+    const rotated: number[] = [];
+    layer.onPress('build.rotate', (s) => rotated.push(s.value));
+    layer.press('pad:left', 0, 'gamepad');
+    layer.release('pad:left');
+    frame();
+    check('the d-pad no longer steps pieces: left rotates', rotated.join() === '-1', rotated.join());
+
+    // Open, it is a menu: the stick aims and the game gets nothing.
+    const popMenu = layer.pushContext('menu');
+    layer.addAnalog('stick:left', 0.9, 0, 'gamepad');
+    frame();
+    check('in the palette the left stick is menu.aim', near(layer.get('menu.aim').axis.x, 0.9) && !layer.get('move').pressed);
+    layer.press('pad:lb', 0, 'gamepad');
+    layer.release('pad:lb');
+    frame();
+    check('LB does not reopen it while open', opened.length === 3);
+    popMenu();
+    popBuild();
+    frame();
+    layer.press('ui:palette', 0, 'touch');
+    layer.release('ui:palette');
+    frame();
+    check('outside build mode there is no palette', opened.length === 3);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
