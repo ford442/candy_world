@@ -155,7 +155,10 @@ export function renderControlsSection(container: HTMLElement, h: ControlsSection
         (v) => {
             const side = v === 'right' ? 'right' : 'left';
             input.updateSettings({ touch: { joystickSide: side } });
-            announce(`Joystick on the ${side}, look on the ${side === 'left' ? 'right' : 'left'}`, 'polite');
+            announce(
+                `Joystick on the ${side}, look on the ${side === 'left' ? 'right' : 'left'}`,
+                'polite'
+            );
         }
     );
 

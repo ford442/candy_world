@@ -304,7 +304,11 @@ try {
     await page.evaluate(() => document.getElementById('tab-motor')?.click());
     const sideSelect = page.locator('[id="input.touch.joystickSide"]');
     await sideSelect.waitFor({ timeout: 5000 });
-    assert.equal(await sideSelect.inputValue(), 'left', 'the Controls section shows the joystick side (left)');
+    assert.equal(
+        await sideSelect.inputValue(),
+        'left',
+        'the Controls section shows the joystick side (left)'
+    );
     assert.equal(
         await page.locator('[id="input.look.touch"]').count(),
         1,
@@ -327,7 +331,8 @@ try {
         `with the joystick on the right, a right-hand thumb is the stick (x=${rightStick})`
     );
     const stored = await page.evaluate(
-        () => JSON.parse(localStorage.getItem('candy-input-v1') ?? '{}').settings?.touch?.joystickSide
+        () =>
+            JSON.parse(localStorage.getItem('candy-input-v1') ?? '{}').settings?.touch?.joystickSide
     );
     assert.equal(stored, 'right', 'the side persists in candy-input-v1');
     console.log('✓ Controls: joystick side moved to the right and persisted');
