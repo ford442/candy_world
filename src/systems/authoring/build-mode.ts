@@ -31,7 +31,11 @@ import {
     reportBuildModeState,
     setBuildSelectionSource,
 } from '../build-mode-state.ts';
-import { nextSnapshotId, snapshotEntity, type EntitySnapshot } from '../entity-snapshot/entity-snapshot-core.ts';
+import {
+    nextSnapshotId,
+    snapshotEntity,
+    type EntitySnapshot,
+} from '../entity-snapshot/entity-snapshot-core.ts';
 import { SYSTEM_BUDGETS } from '../performance-budget/systems-budget.ts';
 import { BuildModeUi, TOOLS, type BuildTool } from './build-mode-ui.ts';
 import { checkMoveBudget, checkPlacementBudget, countAuthored } from './chunk-budget.ts';

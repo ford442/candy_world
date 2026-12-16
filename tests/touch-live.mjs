@@ -36,7 +36,11 @@ try {
             connected: true,
             timestamp: 0,
             axes: [0, 0, 0, 0],
-            buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })),
+            buttons: Array.from({ length: 17 }, () => ({
+                pressed: false,
+                value: 0,
+                touched: false,
+            })),
         };
         window.__fakePad = pad;
         Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true });
@@ -205,7 +209,9 @@ try {
 
     // --- The radial build palette ---------------------------------------------
     const title = () =>
-        page.evaluate(() => document.querySelector('#radial-palette .radial-title')?.textContent ?? null);
+        page.evaluate(
+            () => document.querySelector('#radial-palette .radial-title')?.textContent ?? null
+        );
     const slices = () => page.locator('#radial-palette .radial-slice');
     const tapCenter = async (loc) => {
         const b = await loc.boundingBox();
@@ -214,7 +220,9 @@ try {
 
     // Build mode from the HUD's build slot, by touch; the 🎨 button appears.
     await tapCenter(page.locator('#ability-build'));
-    await page.waitForFunction(() => window.__smokeProbe().buildMode === true, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.__smokeProbe().buildMode === true, null, {
+        timeout: 30000,
+    });
     await page.waitForTimeout(1500);
     assert.ok(await shown('.touch-btn-palette'), 'build mode shows the 🎨 palette button on touch');
 
@@ -232,9 +240,16 @@ try {
     const pieceId = await pick.getAttribute('data-id');
     await tapCenter(pick);
     await page.waitForTimeout(300);
-    assert.equal(await page.locator('#radial-palette').count(), 0, 'picking a piece closes the palette');
+    assert.equal(
+        await page.locator('#radial-palette').count(),
+        0,
+        'picking a piece closes the palette'
+    );
     const selected = await page.evaluate(
-        () => document.querySelector('[data-type][aria-selected="true"]')?.getAttribute('data-type') ?? null
+        () =>
+            document
+                .querySelector('[data-type][aria-selected="true"]')
+                ?.getAttribute('data-type') ?? null
     );
     assert.equal(selected, pieceId, 'build mode selected the picked piece');
     console.log(`✓ touch palette: picked ${pieceId}`);
@@ -246,7 +261,11 @@ try {
     await page.waitForSelector('#radial-palette', { timeout: 5000 });
     await page.touchscreen.tap(20, 120);
     await page.waitForTimeout(300);
-    assert.equal(await page.locator('#radial-palette').count(), 0, 'a tap outside the ring closes it');
+    assert.equal(
+        await page.locator('#radial-palette').count(),
+        0,
+        'a tap outside the ring closes it'
+    );
     console.log('✓ touch hold opened it; a tap outside closed it');
 
     // Pad: LB opens it, the stick aims, A opens a category, B backs out twice.
@@ -278,6 +297,40 @@ try {
     await tapPad(1); // B
     assert.equal(await page.locator('#radial-palette').count(), 0, 'B again closes it');
     console.log('✓ pad palette: LB, stick aim, A, B');
+
+    // --- Settings: the joystick side, from the accessibility menu's Controls ---
+    await page.evaluate(() => document.getElementById('openA11yBtn')?.click());
+    await page.waitForSelector('#tab-motor', { timeout: 15000 });
+    await page.evaluate(() => document.getElementById('tab-motor')?.click());
+    const sideSelect = page.locator('[id="input.touch.joystickSide"]');
+    await sideSelect.waitFor({ timeout: 5000 });
+    assert.equal(await sideSelect.inputValue(), 'left', 'the Controls section shows the joystick side (left)');
+    assert.equal(
+        await page.locator('[id="input.look.touch"]').count(),
+        1,
+        'the Controls section has the drag look speed'
+    );
+    await sideSelect.selectOption('right');
+    await page.evaluate(() => document.querySelector('.a11y-close-btn')?.click());
+    await page.waitForTimeout(500);
+    // Mid-screen: the build toolbar owns the bottom.
+    await touch('touchStart', [[300, 450, 4]]);
+    await touch('touchMove', [[300, 400, 4]]);
+    await page.waitForTimeout(200);
+    const rightStick = await page.evaluate(() => {
+        const s = document.querySelector('.touch-stick');
+        return s?.classList.contains('is-active') ? s.getBoundingClientRect().x : null;
+    });
+    await touch('touchEnd', []);
+    assert.ok(
+        rightStick !== null && rightStick > 390 / 2 - 60,
+        `with the joystick on the right, a right-hand thumb is the stick (x=${rightStick})`
+    );
+    const stored = await page.evaluate(
+        () => JSON.parse(localStorage.getItem('candy-input-v1') ?? '{}').settings?.touch?.joystickSide
+    );
+    assert.equal(stored, 'right', 'the side persists in candy-input-v1');
+    console.log('✓ Controls: joystick side moved to the right and persisted');
 
     assert.deepEqual(errors, [], 'no console errors');
     console.log('✓ touch live check passed');

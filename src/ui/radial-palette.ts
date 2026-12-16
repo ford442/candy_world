@@ -72,9 +72,15 @@ export function openRadialPalette(opts: RadialPaletteOptions): RadialPalette {
                     title: node.label,
                     'data-id': node.id,
                 },
-                style: { transform: `translate(calc(${p.x} * var(--radial-r)), calc(${p.y} * var(--radial-r)))` },
+                style: {
+                    transform: `translate(calc(${p.x} * var(--radial-r)), calc(${p.y} * var(--radial-r)))`,
+                },
                 children: [
-                    el('span', { classes: ['radial-icon'], attrs: { 'aria-hidden': 'true' }, text: node.icon }),
+                    el('span', {
+                        classes: ['radial-icon'],
+                        attrs: { 'aria-hidden': 'true' },
+                        text: node.icon,
+                    }),
                     el('span', { classes: ['radial-label'], text: node.label }),
                 ],
             });

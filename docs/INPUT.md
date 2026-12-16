@@ -4,22 +4,34 @@ Game code reads **actions**, not keys. Devices write raw **sources** into the
 action layer, and the layer maps them to actions once per frame. Which actions
 a press can reach depends on a stack of **contexts**. Issue #2027 tracks the
 work. This page covers slice 1 (the layer, keyboard and mouse, contexts and
-rebinding) and slice 2 (the gamepad and beat haptics). Touch and WebXR add
-devices to the same layer later.
+rebinding), slice 2 (the gamepad and beat haptics) and slice 3 (touch and the
+radial build palette). WebXR adds a device to the same layer later.
 
 The layer is `src/core/input/actions/`:
 
-| File                 | What it holds                                                             |
-| -------------------- | ------------------------------------------------------------------------- |
-| `types.ts`           | `ActionId` (every action), `Binding`, `ActionState`, `InputContextId`     |
-| `bindings.ts`        | The default bindings per context, labels, `formatSource()` for prompts    |
-| `action-layer.ts`    | `ActionLayer`: routing, sampling, listeners, settings, rebinding. No DOM  |
-| `keyboard-mouse.ts`  | The browser device: DOM events → sources                                  |
-| `gamepad.ts`         | The gamepad device: `getGamepads()` polled per frame → sources            |
-| `gamepad-haptics.ts` | Beat rumble (`BeatHaptics`), off by default                               |
-| `frame.ts`           | The `input-actions` system: menu context, poll, sample, `keyStates`, look |
-| `settings-store.ts`  | `localStorage` persistence of settings and rebinds (`candy-input-v1`)     |
-| `index.ts`           | `input`, the app's instance, and `gamepadHaptics`                         |
+| File                                                                                  | What it holds                                                            |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `types.ts`                                                                            | `ActionId` (every action), `Binding`, `ActionState`, `InputContextId`    |
+| `bindings.ts`                                                                         | The default bindings per context, labels, `formatSource()` for prompts   |
+| `action-layer.ts`                                                                     | `ActionLayer`: routing, sampling, listeners, settings, rebinding. No DOM |
+| `keyboard-mouse.ts`                                                                   | The browser device: DOM events → sources                                 |
+| `gamepad.ts`                                                                          | The gamepad device: `getGamepads()` polled per frame → sources           |
+| `gamepad-haptics. Run `npm run test:input-touch` for the joystick (deadzone and curve |
+| against the pad's functions), drag-look, multi-touch, the joystick side,              |
+| taps and holds per context, the context stack, the radial palette's slice             |
+| math and levels, and the palette's bindings on every device.                          |
+
+`tests/touch-live.mjs` boots the built app on a 390×844 touch viewport
+(after `npm run build:ci`): it enters by touch, walks with the joystick, turns
+with a drag, pauses with ⏸, checks the overlay follows the last device, opens
+the palette by 🎨, by a long press and by a fake pad's LB, and moves the
+joystick side from the Controls section. It is emulation, not a phone. Run
+it with `node tests/touch-live.mjs`.ts` | Beat rumble (`BeatHaptics`), off by default                               |
+| `touch.ts`          | The touch device: joystick, drag-look, tap and hold → sources             |
+|`radial.ts`         | The radial palette's model: slice math and its two levels. No DOM         |
+|`frame.ts`          | The`input-actions`system: menu context, poll, sample,`keyStates`, look |
+| `settings-store.ts` |`localStorage` persistence of settings and rebinds (`candy-input-v1`)     |
+| `index.ts`          |`input`, the app's instance, and `gamepadHaptics` |
 
 ## Reading actions
 
@@ -129,8 +141,9 @@ last sample is pressed for one frame.
    `key('my.action', 'KeyK', { mods: {} })`. Sources are `key:<code>` (the
    `KeyboardEvent.code`), `mouse:<button>`, `mouse:move`, `wheel:up` /
    `wheel:down`, `pad:<button>`, `stick:left` / `stick:right` and
-   `ui:<name>` for on-screen controls. Give it a pad binding too (see
-   [Adding a gamepad binding](#adding-a-gamepad-binding)).
+   `ui:<name>` for on-screen controls, and the touch sources `stick:touch`,
+   `touch:look`, `touch:tap` and `touch:hold` (see [Touch](#touch)). Give it a
+   pad binding too (see [Adding a gamepad binding](#adding-a-gamepad-binding)).
 3. Read it with `input.get()` in a system, or subscribe with `input.onPress()`
    and keep the unsubscribe function.
 4. Add a case to `tests/input-actions.test.ts` if it interacts with another
@@ -138,7 +151,12 @@ last sample is pressed for one frame.
 
 An on-screen button presses its own `ui:` source with
 `input.press('ui:name', 0, device)` and `input.release('ui:name')`. The HUD
-D-pad and the ability slots do this (`core/input/input/hud-setup.ts`).
+D-pad and the ability slots do this (`core/input/input/hud-setup.ts`), and so
+do the touch overlay's pause and palette buttons (`ui/touch-controls.ts`).
+
+**No raw touch or pointer listeners for gameplay outside `src/core/input/`**
+either: the touch device is the one place that turns fingers into input. A
+widget's own `pointerdown` (an overlay button, a palette slice) is DOM, and fine.
 
 **No global key listeners outside `src/core/input/`.** ESLint's
 `no-restricted-syntax` warns on `window` / `document`
@@ -210,16 +228,16 @@ the gamepad's 1 means the stick rate above, not the mouse's speed.
 
 | Pad                | Playing                   | Build mode                         | Gizmo       | Menus and photo            |
 | ------------------ | ------------------------- | ---------------------------------- | ----------- | -------------------------- |
-| Left stick         | move                      | (move)                             |             |                            |
+| Left stick         | move                      | (move)                             |             | aim the radial palette     |
 | Right stick        | look                      | (look)                             |             |                            |
 | A                  | jump                      | (jump)                             | done        | select                     |
 | B                  | dash                      | cancel                             | done        | back (photo: leave)        |
 | X                  | interact                  | move piece                         | move        |                            |
 | Y                  | build mode                | (leave build mode)                 | rotate      |                            |
-| LB / RB            | dodge / chord strike      | rotate − / +                       | – / scale   |                            |
+| LB / RB            | dodge / chord strike      | radial palette / rotate +          | – / scale   | (composer pitch − / +)     |
 | LT / RT            | grenade / fire            | remove / place                     |             |                            |
 | L3 / R3            | sprint / sneak            | (sprint) / gizmo                   |             |                            |
-| D-pad ↑ ↓ ← →      | phase, mine, clap, dance  | scale + −, piece − +               |             | focus prev / next          |
+| D-pad ↑ ↓ ← →      | phase, mine, clap, dance  | scale + −, rotate − +              |             | focus prev / next          |
 | Start              | pause                     | (pause)                            |             | resume (other menus: back) |
 | View+A / B / X / Y | log, mute, jukebox, photo | place, remove, select, paint tools |             | (photo: View+Y leaves)     |
 | View+↑ ↓ ← →       | day/night, –, volume − +  | grid snap, recenter, category − +  |             |                            |
@@ -246,6 +264,8 @@ steps the keyboard uses:
 - **`menu.confirm`** (A): clicks the focused control.
 - **`menu.back`** (B): dispatches an Escape `keydown` on the focused element,
   so each menu's own Escape handling runs unchanged.
+- **`menu.aim`** (left stick) aims the [radial palette](#radial-build-palette);
+  no other menu reads it.
 - **`composer.pitch`** (LB `-1` / RB `+1`), **`composer.audition`** (X) and
   **`composer.save`** (Y) are also bound in `menu`. Only the grove composer's
   editor listens to them (`systems/composer/composer-ui.ts`, see
@@ -316,6 +336,103 @@ on kick-drum beats.
    (`makePad()`, `setButton()`, `frame()`) presses Standard-mapping indices
    through the real device.
 
+## Touch
+
+`touch.ts` turns pointer events with `pointerType === 'touch'` into sources,
+the same way `gamepad.ts` turns pads into them. `initInput()` attaches it with
+the document as its event target; a finger counts only when it lands on the
+game surface (the canvas or the page itself), so HUD buttons and menus keep
+their own taps. Its `poll()` runs from the same `bindInputFrame()` hook as the
+pad's, just before the sample.
+
+### Sources
+
+| Source        | Gesture                                                    | Gameplay | Build mode     |
+| ------------- | ---------------------------------------------------------- | -------- | -------------- |
+| `stick:touch` | a thumb on the joystick half (left by default), held       | move     | (move)         |
+| `touch:look`  | a drag on the other half, in radians                       | look     | (look)         |
+| `touch:tap`   | a touch on the look half that lifts within 300 ms, < 12 px | interact | place          |
+| `touch:hold`  | a touch on the look half held still for 500 ms             |          | radial palette |
+| `ui:pause`    | the overlay's ⏸ button                                     | pause    | (pause)        |
+| `ui:palette`  | the overlay's 🎨 button, shown in build mode only          |          | radial palette |
+
+None of them is rebindable, like the other analog and on-screen sources.
+
+- **Floating joystick.** It centers where the thumb lands. The offset in CSS
+  pixels over `STICK_RADIUS_PX` (60) goes through the pad's own math:
+  `radialDeadzone()` at `STICK_DEADZONE` (0.12), then `applyLookCurve()` with
+  `STICK_CURVE` (1.3), and is written every frame while held. `frame.ts` still
+  turns `move` into the `keyStates` booleans at 0.25 (see
+  [Not yet](#not-yet)).
+- **Drag-look** is `TOUCH_LOOK_RAD_PER_PX` (0.005) radians per pixel of
+  motion. The layer applies `lookSensitivity.touch` and invert Y, as for the
+  mouse.
+- **Multi-touch.** Each finger is tracked by its pointer id. One finger holds
+  the stick while another looks; a second finger on the joystick half while the
+  stick is held looks. Only the first look finger turns the camera, and when it
+  lifts the next one takes over.
+- **Tap and hold** fire through the layer like any button, so the context
+  decides what they do. A hold fires only where something binds it (build
+  mode), and a touch that became a hold never also taps.
+- **The context stack.** A finger is taken only if `touch:look` or
+  `stick:touch` would route (`TouchDevice.accepts()`). Under a menu, photo mode
+  or the gizmo (all `blocksBelow`), the device leaves the touch to the DOM: the
+  menu gets its tap, the gizmo its handle drag. A stick already held when a
+  menu opens reads as released and walks again when it closes, like a held key.
+- **`lastDevice()`** is `'touch'` from the first touch anywhere on the page
+  (the Start button included), and `onDeviceChange` reports it.
+
+### Playing without pointer lock
+
+Phones and tablets have no pointer lock, and the game treats "locked" as
+"playing": the pause menu opens on the controls' `unlock` event, and
+`frame.ts` turns the camera only while `isLocked`. `input/touch-session.ts`
+wraps `controls.lock()` / `unlock()`: while the last device is touch they
+switch a **virtual lock** that raises the same `lock` / `unlock` events, so
+the pause menu, the jukebox and everything listening behave as they do with a
+mouse. `isPlayLocked()` answers "is the player in the game" for both kinds;
+`interact`, `fire` and `grenade` (`core/main/input-pipeline.ts`) use it.
+
+### The overlay
+
+`ui/touch-controls.ts` (and its CSS) loads on the first touch. It draws the
+joystick under the thumb and holds the ⏸ and 🎨 buttons. `initInput()` sets
+`body.touch-input` while the last device is touch: the overlay shows then,
+hides when a key, the mouse or a pad is used, and comes back on the next touch.
+It also hides under menus, photo mode and the gizmo. The HUD D-pad and ability
+slots stay as they were; they press `ui:` sources with the device of the
+finger or mouse that pressed them.
+
+## Radial build palette
+
+One palette serves the pad and touch: `ui/radial-palette.ts` draws
+`RadialModel` (`actions/radial.ts`), and build mode opens it on
+`build.palette`:
+
+| Device | Opens                                    | Aims or moves            | Opens / picks | Back, then close     |
+| ------ | ---------------------------------------- | ------------------------ | ------------- | -------------------- |
+| Pad    | LB                                       | left stick, or the d-pad | A             | B                    |
+| Touch  | 🎨 button, or a still long press (0.5 s) | –                        | tap a slice   | tap outside the ring |
+| Keys   | –                                        | Tab                      | Enter / Space | Escape               |
+
+The first ring is the categories (`PALETTE_CATEGORIES`), opened on the current
+one; a category opens a ring of its pieces, on the current piece; picking one
+selects it as the toolbar does and closes the palette. An empty category
+doesn't open.
+
+The palette is a dialog that pushes the `menu` context, so nothing reaches the
+game while it is open, and the pad drives it with the menu actions from
+[Menus on a pad](#menus-on-a-pad): `menu.next` / `menu.prev` move focus,
+`menu.confirm` clicks, `menu.back` sends Escape, and `menu.aim` (the left
+stick) focuses the slice it points at. Slice 0 is straight up, then clockwise
+(`radialSlice()`). A tap outside the ring goes back only if the press started
+there, so the finger whose long press opened the palette doesn't close it when
+it lifts.
+
+It replaced the d-pad's piece stepping. In build mode the d-pad's ← → now
+rotate, LB opens the palette, and View+← → still step categories. On the
+keyboard, `[` and `]` still step pieces.
+
 ## Settings and rebinding
 
 The Accessibility menu's Motor tab has a **Controls** section
@@ -327,6 +444,8 @@ every gamepad button binding, by device and then context, and offers:
 - hold or toggle for sprint and sneak
 - stick deadzone (0–0.5, default 0.15) and look curve (1–3, default 2)
 - rumble on the beat (off by default)
+- touch: drag look speed (`lookSensitivity.touch`) and the joystick side
+  (`touch.joystickSide`, left or right; look takes the other half)
 - reset
 
 Pressing a binding's button starts `input.captureNext(fn, { device })`:
@@ -355,13 +474,13 @@ haptics.
 
 ## Not yet
 
-- **Build radial palette** on a shoulder button: waits for slice 3, so one
-  palette serves pad and touch. Until then the d-pad steps pieces and
-  categories.
 - **Analog walking.** The stick's magnitude stops at `keyStates`' booleans.
 - **Strong haptics** on chord strike and geyser launches (see above).
-- **Touch** (slice 3): a virtual joystick, drag-look and tap-to-interact. Today
-  only the D-pad and the ability slots press `ui:` sources.
+- **Touch, still missing.** Not tested on a real phone or tablet (only
+  Chromium's touch emulation). No touch button for jump, dash or the other
+  abilities beyond the HUD's existing slots; no pinch, no haptics
+  (`navigator.vibrate`), and no touch handling in the build gizmo beyond what
+  its own DOM pointer events do.
 - **WebXR** (slices 4–5): the `xr` context and device.
 - **Hold-to-build.** Only sprint and sneak have a hold/toggle setting.
 - **Remaining global key listeners.** Ctrl+S quick save, the save, a11y and

@@ -1,7 +1,8 @@
 /**
  * "Controls" in the accessibility menu (#2027): every keyboard/mouse and
  * gamepad binding of the action layer, rebindable, plus look, stick and rumble
- * settings. Changes persist through the layer (localStorage) and are announced.
+ * settings, and the touch look speed and joystick side. Changes persist
+ * through the layer (localStorage) and are announced.
  */
 
 import {
@@ -132,6 +133,31 @@ export function renderControlsSection(container: HTMLElement, h: ControlsSection
         updateGamepad({ haptics: v });
         announce(v ? 'Gamepad rumble on' : 'Gamepad rumble off', 'polite');
     });
+
+    h.createSectionTitle('Touch');
+    h.createSlider(
+        'Drag look speed',
+        'input.look.touch',
+        settings.lookSensitivity.touch,
+        0.1,
+        3,
+        0.1,
+        (v) =>
+            input.updateSettings({
+                lookSensitivity: { ...input.getSettings().lookSensitivity, touch: v },
+            })
+    );
+    h.createSelect(
+        'Joystick side',
+        'input.touch.joystickSide',
+        settings.touch.joystickSide,
+        ['left', 'right'],
+        (v) => {
+            const side = v === 'right' ? 'right' : 'left';
+            input.updateSettings({ touch: { joystickSide: side } });
+            announce(`Joystick on the ${side}, look on the ${side === 'left' ? 'right' : 'left'}`, 'polite');
+        }
+    );
 
     const lists: HTMLElement[] = [];
     for (const device of ['kbm', 'gamepad'] as const) {
