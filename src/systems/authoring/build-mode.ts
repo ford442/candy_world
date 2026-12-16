@@ -16,6 +16,7 @@ import { cameraRef, rendererRef } from '../../core/game-loop-core.ts';
 import { input } from '../../core/input/actions/index.ts';
 import { registerSystem } from '../../core/scheduler/index.ts';
 import { announce } from '../../ui/announcer.ts';
+import { openRadialPalette, type RadialPalette } from '../../ui/radial-palette.ts';
 import { showToast } from '../../utils/toast.ts';
 import { ensureActiveWorldDocument } from '../../world/document/active.ts';
 import {
@@ -30,7 +31,11 @@ import {
     reportBuildModeState,
     setBuildSelectionSource,
 } from '../build-mode-state.ts';
-import { nextSnapshotId, snapshotEntity, type EntitySnapshot } from '../entity-snapshot/entity-snapshot-core.ts';
+import {
+    nextSnapshotId,
+    snapshotEntity,
+    type EntitySnapshot,
+} from '../entity-snapshot/entity-snapshot-core.ts';
 import { SYSTEM_BUDGETS } from '../performance-budget/systems-budget.ts';
 import { BuildModeUi, TOOLS, type BuildTool } from './build-mode-ui.ts';
 import { checkMoveBudget, checkPlacementBudget, countAuthored } from './chunk-budget.ts';
@@ -115,6 +120,7 @@ let _unregisterSystem: (() => void) | null = null;
 /** The `build` context and action handlers, released on disable. */
 let _unbindInput: (() => void)[] = [];
 let _popGizmoContext: (() => void) | null = null;
+let _radial: RadialPalette | null = null;
 
 export function isBuildModeActive(): boolean {
     return _active;
@@ -279,6 +285,25 @@ function stepCategory(step: number): void {
     const ids = PALETTE_CATEGORIES.map((c) => c.id);
     const i = ids.indexOf(_category);
     selectCategory(ids[(i + step + ids.length) % ids.length]);
+}
+
+/** One radial palette for pad and touch (`ui/radial-palette.ts`); it pushes `menu` while open. */
+function openPalette(): void {
+    const nodes = PALETTE_CATEGORIES.map((c) => ({
+        id: c.id,
+        label: c.label,
+        icon: c.icon,
+        children: _palette
+            .filter((e) => e.category === c.id)
+            .map((e) => ({ id: e.type, label: e.label, icon: e.icon })),
+    }));
+    _radial = openRadialPalette({
+        nodes,
+        categoryId: _category,
+        pieceId: _type,
+        onPick: selectType,
+        onClose: () => (_radial = null),
+    });
 }
 
 function setPaint(index: number): void {
@@ -723,6 +748,9 @@ function bindBuildActions(): (() => void)[] {
         input.onPress('build.tool.4', () => setTool('remove')),
         input.onPress('build.piece', (s) => stepEntry(Math.sign(s.value)), repeat),
         input.onPress('build.category', (s) => stepCategory(Math.sign(s.value)), repeat),
+        // The radial palette (pad LB, touch hold or 🎨): categories, then their pieces.
+        input.onPress('build.palette', ready(openPalette)),
+        () => _radial?.close(),
         // A key press is ±1 (45°), a wheel notch ±1/3 (15°): see bindings.ts.
         input.onPress('build.rotate', (s) => (_yaw += s.value * KEY_ROTATE_STEP), repeat),
         input.onPress(

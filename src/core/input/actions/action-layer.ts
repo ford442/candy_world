@@ -24,6 +24,7 @@ import {
     type InputContext,
     type InputContextId,
     type InputSettings,
+    type TouchSettings,
     type Modifiers,
 } from './types.ts';
 
@@ -83,6 +84,7 @@ export const DEFAULT_SETTINGS: InputSettings = {
     invertY: false,
     holdToggle: { sprint: 'hold', sneak: 'hold' },
     gamepad: { deadzone: 0.15, lookCurve: 2, haptics: false },
+    touch: { joystickSide: 'left' },
 };
 
 export interface PersistedInput {
@@ -132,7 +134,7 @@ const newState = (): ActionState => ({
     axis: { x: 0, y: 0 },
 });
 
-const AXIS_ACTIONS = new Set<ActionId>(['move', 'look', 'build.nudge']);
+const AXIS_ACTIONS = new Set<ActionId>(['move', 'look', 'build.nudge', 'menu.aim']);
 
 export class ActionLayer {
     private readonly active = new Map<InputContextId, number>([['gameplay', 1]]);
@@ -435,7 +437,11 @@ export class ActionLayer {
     private contribute(b: Binding, x: number, y: number, repeated: boolean): void {
         const s = this.acc[b.action];
         const scale = b.scale ?? 1;
-        if (b.source === 'mouse:move' || b.source.startsWith('stick:')) {
+        if (
+            b.source === 'mouse:move' ||
+            b.source.startsWith('stick:') ||
+            b.source === 'touch:look'
+        ) {
             s.axis.x += x * scale;
             s.axis.y += y * scale;
             if (x !== 0 || y !== 0) s.pressed = true;
@@ -606,11 +612,16 @@ function mergeGamepad(g: Partial<GamepadSettings> | undefined): GamepadSettings 
     };
 }
 
+function mergeTouch(t: Partial<TouchSettings> | undefined): TouchSettings {
+    return { joystickSide: t?.joystickSide === 'right' ? 'right' : 'left' };
+}
+
 function mergeSettings(s: Partial<InputSettings> | undefined): InputSettings {
     return {
         lookSensitivity: { ...DEFAULT_SETTINGS.lookSensitivity, ...(s?.lookSensitivity ?? {}) },
         invertY: s?.invertY ?? DEFAULT_SETTINGS.invertY,
         holdToggle: { ...DEFAULT_SETTINGS.holdToggle, ...(s?.holdToggle ?? {}) },
         gamepad: mergeGamepad(s?.gamepad),
+        touch: mergeTouch(s?.touch),
     };
 }

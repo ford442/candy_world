@@ -52,6 +52,7 @@ export const ACTION_IDS = [
     'build.grab',
     'build.gizmo',
     'build.cancel',
+    'build.palette',
     'undo',
     'redo',
     // Build gizmo
@@ -70,6 +71,7 @@ export const ACTION_IDS = [
     'menu.back',
     'menu.next',
     'menu.prev',
+    'menu.aim',
     // Grove composer (a pad's way to the editor's toolbar; the keyboard uses the DOM)
     'composer.pitch',
     'composer.audition',
@@ -104,6 +106,9 @@ export interface Modifiers {
  * - `ui:<name>`                 an on-screen control (D-pad, ability slot)
  * - `pad:<button>`              a Standard-mapping gamepad button (`pad:a`, `pad:rt`)
  * - `stick:left` / `stick:right` a gamepad stick after its deadzone (an analog source)
+ * - `stick:touch`               the on-screen touch joystick (an analog source)
+ * - `touch:look`                a touch drag on the look area, in radians (an analog source)
+ * - `touch:tap` / `touch:hold`  a short tap / a still long press on the look area
  *
  * On a gamepad, holding View (`pad:back`) is the `ctrl` modifier: `View+LB` is
  * `{ source: 'pad:lb', mods: { ctrl: true } }`.
@@ -154,6 +159,11 @@ export interface GamepadSettings {
     haptics: boolean;
 }
 
+export interface TouchSettings {
+    /** Which half of the screen the floating joystick lives on; the other half looks. */
+    joystickSide: 'left' | 'right';
+}
+
 export interface InputSettings {
     /** Look speed multiplier per device (1 = the old PointerLockControls speed). */
     lookSensitivity: Record<Device, number>;
@@ -161,4 +171,5 @@ export interface InputSettings {
     invertY: boolean;
     holdToggle: Record<HoldToggleAction, 'hold' | 'toggle'>;
     gamepad: GamepadSettings;
+    touch: TouchSettings;
 }

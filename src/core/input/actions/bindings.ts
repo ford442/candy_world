@@ -1,5 +1,5 @@
 /**
- * Default bindings per context (#2027): keyboard/mouse and gamepad. Touch and
+ * Default bindings per context (#2027): keyboard/mouse, gamepad and touch.
  * XR sources join the same tables later.
  *
  * The `ui:` sources are the on-screen controls (D-pad, ability slots). They
@@ -73,12 +73,14 @@ const BUILD_PAD: Binding[] = [
     pad('build.select.add', 'rt', { mods: view }),
     pad('build.remove', 'lt', { mods: plain }),
     pad('build.paint', 'lt', { mods: view }),
-    pad('build.rotate', 'lb', { mods: plain, scale: -1 }),
+    // LB opens the radial palette (ui/radial-palette.ts), which replaced the
+    // d-pad's piece stepping; the d-pad's left/right rotate instead.
+    pad('build.palette', 'lb', { mods: plain }),
     pad('build.rotate', 'rb', { mods: plain }),
     pad('undo', 'lb', { mods: view }),
     pad('redo', 'rb', { mods: view }),
-    pad('build.piece', 'left', { mods: plain, scale: -1 }),
-    pad('build.piece', 'right', { mods: plain }),
+    pad('build.rotate', 'left', { mods: plain, scale: -1 }),
+    pad('build.rotate', 'right', { mods: plain }),
     pad('build.scale', 'up', { mods: plain }),
     pad('build.scale', 'down', { mods: plain, scale: -1 }),
     pad('build.category', 'left', { mods: view, scale: -1 }),
@@ -110,6 +112,8 @@ const GIZMO_PAD: Binding[] = [
  * these actions (`core/input/input/gamepad-menu.ts`), and Start resumes.
  */
 const MENU_PAD: Binding[] = [
+    // The radial palette aims with the stick; no other menu reads it.
+    { action: 'menu.aim', source: 'stick:left' },
     pad('menu.confirm', 'a'),
     pad('menu.back', 'b'),
     pad('menu.next', 'down'),
@@ -136,6 +140,25 @@ const PHOTO_PAD: Binding[] = [
     ...MENU_PAD.filter((b) => b.action !== 'menu.back' && b.action !== 'pause'),
     pad('photo.toggle', 'b'),
     pad('photo.toggle', 'y', { mods: view }),
+];
+
+/**
+ * Touch (slice 3, `actions/touch.ts`): the floating joystick walks, a drag on
+ * the rest of the screen looks, a tap interacts, and the overlay's pause
+ * button pauses. Not rebindable, like the other on-screen sources.
+ */
+const GAMEPLAY_TOUCH: Binding[] = [
+    { action: 'move', source: 'stick:touch' },
+    { action: 'look', source: 'touch:look' },
+    { action: 'interact', source: 'touch:tap' },
+    { action: 'pause', source: 'ui:pause' },
+];
+
+/** Build mode on touch: a tap places, a still long press or the palette button opens the palette. */
+const BUILD_TOUCH: Binding[] = [
+    { action: 'build.place', source: 'touch:tap' },
+    { action: 'build.palette', source: 'touch:hold' },
+    { action: 'build.palette', source: 'ui:palette' },
 ];
 
 const GAMEPLAY: Binding[] = [
@@ -183,6 +206,7 @@ const GAMEPLAY: Binding[] = [
     key('debug.overlay', 'KeyO', { mods: {} }),
     ...heroDemoBindings(),
     ...GAMEPLAY_PAD,
+    ...GAMEPLAY_TOUCH,
 ];
 
 /**
@@ -246,6 +270,7 @@ const BUILD: Binding[] = [
     key('redo', 'KeyZ', { mods: ctrlShift }),
     key('redo', 'KeyY', { mods: ctrl }),
     ...BUILD_PAD,
+    ...BUILD_TOUCH,
 ];
 
 // The gizmo frees the cursor for dragging handles, so it blocks walking too.
@@ -312,6 +337,7 @@ export const ACTION_LABELS: Partial<Record<ActionId, string>> = {
     'build.select.add': 'Build: add to selection',
     'build.scale': 'Build: scale',
     'build.piece': 'Build: next piece',
+    'build.palette': 'Build: piece palette',
     'build.category': 'Build: next category',
     'build.paint': 'Build: next paint',
     'build.recenter': 'Build: recenter cursor',
@@ -433,6 +459,8 @@ const PAD_NAMES: Record<PadStyle, Record<string, string>> = {
 /** `Ctrl+Shift+Z`, `Left click`, `Wheel up`, `View+LB`: what a button prompt shows. */
 export function formatSource(source: string, mods?: Modifiers, style: PadStyle = 'xbox'): string {
     const [kind, rest] = splitSource(source);
+    if (source === 'stick:touch') return 'Touch joystick';
+    if (kind === 'touch') return `Touch ${rest}`;
     if (kind === 'pad' || kind === 'stick') {
         const names = PAD_NAMES[style];
         const name =
@@ -467,9 +495,10 @@ export function isRebindableSource(source: string): boolean {
     return kind === 'key' || kind === 'pad' || (kind === 'mouse' && rest !== 'move');
 }
 
-/** Which device produces `source`; null for on-screen `ui:` controls. */
+/** Which device produces `source`; null for on-screen `ui:` controls (pressed by any device). */
 export function sourceDevice(source: string): Device | null {
     const kind = splitSource(source)[0];
+    if (kind === 'touch' || source === 'stick:touch') return 'touch';
     if (kind === 'pad' || kind === 'stick') return 'gamepad';
     if (kind === 'key' || kind === 'mouse' || kind === 'wheel') return 'kbm';
     return null;

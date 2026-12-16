@@ -8,6 +8,7 @@ import { ActionLayer } from './action-layer.ts';
 import { BeatHaptics } from './gamepad-haptics.ts';
 import type { GamepadDevice } from './gamepad.ts';
 import { loadPersistedInput, savePersistedInput } from './settings-store.ts';
+import type { TouchDevice } from './touch.ts';
 
 export const input = new ActionLayer(loadPersistedInput(), savePersistedInput);
 
@@ -20,6 +21,17 @@ export function activeGamepad(): GamepadDevice | null {
 
 export function setActiveGamepad(device: GamepadDevice | null): void {
     _gamepad = device;
+}
+
+let _touch: TouchDevice | null = null;
+
+/** The attached touch device (`initInput()` sets it), for the on-screen joystick. */
+export function activeTouch(): TouchDevice | null {
+    return _touch;
+}
+
+export function setActiveTouch(device: TouchDevice | null): void {
+    _touch = device;
 }
 
 /**
@@ -45,4 +57,5 @@ export type {
     GamepadSettings,
     InputContextId,
     InputSettings,
+    TouchSettings,
 } from './types.ts';

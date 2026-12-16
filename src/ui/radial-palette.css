@@ -1,0 +1,75 @@
+/* Radial build palette (#2027 slice 3): src/ui/radial-palette.ts. */
+#radial-palette {
+    --radial-r: min(32vw, 32vh, 150px);
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(20, 10, 40, 0.35);
+    touch-action: none;
+}
+
+.radial-ring {
+    position: relative;
+    width: 0;
+    height: 0;
+}
+
+.radial-title {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    max-width: calc(var(--radial-r) * 1.1);
+    text-align: center;
+    color: #fff;
+    font-weight: 700;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+}
+
+.radial-slice {
+    position: absolute;
+    left: -36px;
+    top: -36px;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.8);
+    background: var(--ck-surface, rgba(255, 255, 255, 0.85));
+    color: var(--ck-night, #0a0a2e);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    padding: 4px;
+}
+
+.radial-slice.is-category {
+    background: rgba(255, 209, 220, 0.95);
+}
+
+.radial-slice:focus-visible,
+.radial-slice:focus {
+    outline: 3px solid var(--ck-grape, #d500f9);
+    outline-offset: 2px;
+    background: #fff;
+}
+
+.radial-icon {
+    font-size: 26px;
+    line-height: 1;
+}
+
+.radial-label {
+    font-size: 10px;
+    line-height: 1.1;
+    max-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

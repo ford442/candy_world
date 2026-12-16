@@ -30,6 +30,7 @@ import { initGameLoopDependencies, getGameTime } from '../game-loop.ts';
 import { toggleDayNight, setInputSystem } from '../hud.ts';
 import { input } from '../input/actions/index.ts';
 import { initInput } from '../input/index.ts';
+import { isPlayLocked } from '../input/input/touch-session.ts';
 import type { MainContext } from './context.ts';
 import { camera, renderer, scene } from './exports.ts';
 
@@ -147,17 +148,17 @@ export async function runInputPipeline(ctx: MainContext): Promise<void> {
     input.onPress('debug.profiler', () => profiler.toggle());
     input.onPress('debug.overlay', () => toggleOverlay());
     input.onPress('grenade', () => {
-        if (!document.pointerLockElement) return;
+        if (!isPlayLocked()) return;
         camera.getWorldDirection(_scratchClickDir);
         void ensureGameplay().then((gp) => {
             gp.glitchGrenadeSystem.throwGrenade(scene, camera.position, _scratchClickDir);
         });
     });
     input.onPress('interact', () => {
-        if (document.pointerLockElement) ctx.interactionSystem?.triggerClick?.();
+        if (isPlayLocked()) ctx.interactionSystem?.triggerClick?.();
     });
     input.onPress('fire', () => {
-        if (!document.pointerLockElement) return;
+        if (!isPlayLocked()) return;
         // An interactable under the reticle takes the click; otherwise fire.
         if (ctx.interactionSystem?.triggerClick?.()) return;
         camera.getWorldDirection(_scratchClickDir);
