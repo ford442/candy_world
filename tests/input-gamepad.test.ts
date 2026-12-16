@@ -147,6 +147,7 @@ console.log('buttons → actions per context');
         'build.place',
         'build.remove',
         'build.rotate',
+        'build.palette',
         'undo',
         'redo',
         'pause',
@@ -212,9 +213,10 @@ console.log('buttons → actions per context');
     tapButton(LT, 1);
     tapButton(LB);
     tapButton(RB);
+    tapButton(LEFT);
     check(
-        'build: LT removes, LB/RB rotate -1/+1',
-        seen.join() === 'build.remove,build.rotate:-1,build.rotate',
+        'build: LT removes, LB opens the palette, RB / d-pad left rotate +1/-1',
+        seen.join() === 'build.remove,build.palette,build.rotate,build.rotate:-1',
         seen.join()
     );
     seen.length = 0;
@@ -335,8 +337,9 @@ console.log('auto-repeat');
     layer.pushContext('build');
     let steps = 0;
     let once = 0;
-    layer.onPress('build.piece', () => steps++, { repeat: true });
-    layer.onPress('build.piece', () => once++);
+    // The d-pad's left/right rotate in build mode (the palette replaced piece stepping).
+    layer.onPress('build.rotate', () => steps++, { repeat: true });
+    layer.onPress('build.rotate', () => once++);
     setButton(pad, LEFT, 1);
     const ms = 1000 / 60;
     // The press, then repeats at the delay and one interval later: 3 steps.

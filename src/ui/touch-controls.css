@@ -1,0 +1,88 @@
+/* Touch overlay (#2027 slice 3): src/ui/touch-controls.ts. */
+#touch-controls {
+    display: none;
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 900;
+}
+
+body.touch-input #touch-controls {
+    display: block;
+}
+
+#touch-controls.is-blocked {
+    display: none;
+}
+
+.touch-stick {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+    border: 2px solid rgba(255, 105, 180, 0.55);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.touch-stick.is-active {
+    opacity: 1;
+}
+
+.touch-stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 52px;
+    height: 52px;
+    margin: -26px 0 0 -26px;
+    border-radius: 50%;
+    background: var(--ck-pink-400, #ff69b4);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+.touch-btn {
+    position: absolute;
+    pointer-events: auto;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    background: rgba(255, 105, 180, 0.55);
+    color: #fff;
+    font-size: 22px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.touch-btn.is-down {
+    background: rgba(213, 0, 249, 0.7);
+}
+
+.touch-btn-pause {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+}
+
+.touch-btn-palette {
+    display: none;
+    bottom: max(110px, env(safe-area-inset-bottom));
+    right: max(16px, env(safe-area-inset-right));
+}
+
+#touch-controls[data-side='right'] .touch-btn-palette {
+    right: auto;
+    left: max(16px, env(safe-area-inset-left));
+}
+
+#touch-controls.is-build .touch-btn-palette {
+    display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .touch-stick {
+        transition: none;
+    }
+}

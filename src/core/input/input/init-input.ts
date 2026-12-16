@@ -11,8 +11,9 @@ import { showToast } from '../../../utils/toast.ts';
 import { resolveExploreVariant } from '../../camera-modes.ts';
 import { bindInputFrame, type LookTarget } from '../actions/frame.ts';
 import { attachGamepad } from '../actions/gamepad.ts';
-import { gamepadHaptics, input, setActiveGamepad } from '../actions/index.ts';
+import { gamepadHaptics, input, setActiveGamepad, setActiveTouch } from '../actions/index.ts';
 import { attachKeyboardMouse } from '../actions/keyboard-mouse.ts';
+import { attachTouch } from '../actions/touch.ts';
 import { initAudioControls } from '../audio-controls.ts';
 import type { InitInputResult } from '../input-types.ts';
 import {
@@ -30,6 +31,7 @@ import { initExploreCameraForSession } from './menu-helpers.ts';
 import { setupPointerLock } from './pointer-lock.ts';
 import { ensureGameReticle, createUpdateReticleState } from './reticle.ts';
 import type { InputSession } from './session.ts';
+import { installTouchLock } from './touch-session.ts';
 
 export function initInput(
     camera: THREE.Camera,
@@ -84,6 +86,22 @@ export function initInput(
     const gamepad = attachGamepad(input, (message) => announce(message, 'polite'));
     setActiveGamepad(gamepad);
     const unbindGamepadMenu = bindGamepadMenu(session);
+    // Touch (slice 3): phones have no pointer lock, so a touch player plays
+    // under a virtual one; the overlay (joystick, pause, palette) loads on the
+    // first touch and shows only while touch is the last device.
+    const restoreLock = installTouchLock(controls);
+    const touch = attachTouch(input, isTouchSurface);
+    setActiveTouch(touch.device);
+    let touchOverlay: { update(): void; dispose(): void } | null = null;
+    let overlayLoading = false;
+    const offDevice = input.onDeviceChange((device) => {
+        document.body.classList.toggle('touch-input', device === 'touch');
+        if (device !== 'touch' || touchOverlay || overlayLoading) return;
+        overlayLoading = true;
+        void import('../../../ui/touch-controls.ts').then((m) => {
+            touchOverlay = m.mountTouchControls(touch.device);
+        });
+    });
     // Beat haptics keep their own beat detector on the same audio (one rumble
     // slot per beat) and read the kick each frame, only while a pad is
     // connected and rumble is on: nothing runs otherwise.
@@ -96,6 +114,8 @@ export function initInput(
             (!!session.instructions && session.instructions.style.display !== 'none'),
         isExploreHybrid: () => session.exploreCamera.isHybrid(),
         poll: () => {
+            touch.device.poll();
+            touchOverlay?.update();
             gamepad.poll();
             if (gamepad.isConnected() && gamepadHaptics.enabled()) {
                 hapticBeats.update();
@@ -133,6 +153,11 @@ export function initInput(
             hapticBeats.offBeat(gamepadHaptics.onBeat);
             gamepad.detach();
             setActiveGamepad(null);
+            offDevice();
+            touch.detach();
+            setActiveTouch(null);
+            touchOverlay?.dispose();
+            restoreLock();
             unbindFrame();
             document.body.removeEventListener('click', onBodyClick);
             document.removeEventListener('keydown', keyboardHandlers.onKeyDown);
@@ -163,6 +188,17 @@ export function initInput(
             }
         },
     };
+}
+
+/** Where a touch drives the game: the canvas, the page itself, or the overlay's look pad. */
+function isTouchSurface(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    return (
+        target.tagName === 'CANVAS' ||
+        target === document.body ||
+        target === document.documentElement ||
+        target.hasAttribute('data-touch-surface')
+    );
 }
 
 /**
