@@ -437,7 +437,11 @@ export class ActionLayer {
     private contribute(b: Binding, x: number, y: number, repeated: boolean): void {
         const s = this.acc[b.action];
         const scale = b.scale ?? 1;
-        if (b.source === 'mouse:move' || b.source.startsWith('stick:') || b.source === 'touch:look') {
+        if (
+            b.source === 'mouse:move' ||
+            b.source.startsWith('stick:') ||
+            b.source === 'touch:look'
+        ) {
             s.axis.x += x * scale;
             s.axis.y += y * scale;
             if (x !== 0 || y !== 0) s.pressed = true;

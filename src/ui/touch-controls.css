@@ -11,7 +11,7 @@ body.touch-input #touch-controls {
     display: block;
 }
 
-#touch-controls.is-blocked {
+body.touch-input #touch-controls.is-blocked {
     display: none;
 }
 

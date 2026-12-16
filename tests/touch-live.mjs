@@ -22,12 +22,19 @@ try {
     server = await startVitePreview();
     await new Promise((r) => setTimeout(r, 1000));
     browser = await launchChromium('smoke');
-    const context = await browser.newContext({ viewport: VIEWPORT, hasTouch: true, isMobile: true });
+    const context = await browser.newContext({
+        viewport: VIEWPORT,
+        hasTouch: true,
+        isMobile: true,
+    });
     const page = await context.newPage();
     const errors = [];
     page.on('console', (m) => {
         const t = m.text();
-        if (m.type() === 'error' && !/404|candy_native|Missing required export|AS init attempt/.test(t)) {
+        if (
+            m.type() === 'error' &&
+            !/404|candy_native|Missing required export|AS init attempt/.test(t)
+        ) {
             errors.push(t);
         }
     });
@@ -50,7 +57,14 @@ try {
     const touch = (type, points) =>
         cdp.send('Input.dispatchTouchEvent', {
             type,
-            touchPoints: points.map(([x, y, id]) => ({ x, y, id, radiusX: 4, radiusY: 4, force: 1 })),
+            touchPoints: points.map(([x, y, id]) => ({
+                x,
+                y,
+                id,
+                radiusX: 4,
+                radiusY: 4,
+                force: 1,
+            })),
         });
 
     const box = await page.locator('#startButton').boundingBox();
@@ -115,8 +129,57 @@ try {
     await page.waitForTimeout(200);
     const y1 = await yaw();
     console.log(`drag-look: yaw ${y0.toFixed(3)} → ${y1.toFixed(3)}`);
-    assert.ok(Math.abs(y1 - y0) > 0.2, `drag-look turned the camera (Δyaw ${(y1 - y0).toFixed(3)})`);
+    assert.ok(
+        Math.abs(y1 - y0) > 0.2,
+        `drag-look turned the camera (Δyaw ${(y1 - y0).toFixed(3)})`
+    );
     assert.ok(y1 > y0, 'dragging left turns left (yaw up)');
+
+    // A tap on the world (interact) must not drop the session or switch devices.
+    await page.touchscreen.tap(300, 300);
+    await page.waitForTimeout(300);
+    const stillPlaying = await page.evaluate(
+        () =>
+            document.getElementById('instructions')?.style.display === 'none' &&
+            document.body.classList.contains('touch-input')
+    );
+    assert.ok(stillPlaying, 'a tap on the world keeps playing on touch');
+
+    // The overlay's pause button opens the pause menu, and the overlay hides under it.
+    const shown = (sel) =>
+        page.evaluate((s) => {
+            const el = document.querySelector(s);
+            return !!el && el.getClientRects().length > 0;
+        }, sel);
+    assert.ok(await shown('.touch-btn-pause'), 'the pause button shows while playing on touch');
+    const pb = await page.locator('.touch-btn-pause').boundingBox();
+    await page.touchscreen.tap(pb.x + pb.width / 2, pb.y + pb.height / 2);
+    await page.waitForFunction(
+        () => document.getElementById('instructions')?.style.display !== 'none',
+        null,
+        { timeout: 10000 }
+    );
+    await page.waitForTimeout(300);
+    assert.ok(!(await shown('#touch-controls')), 'the overlay hides under the pause menu');
+    console.log('✓ pause button paused; overlay hidden under the menu');
+
+    // Resume by touch, then a key press hands the prompts back to the keyboard.
+    const sb = await page.locator('#startButton').boundingBox();
+    await page.touchscreen.tap(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    await page.waitForFunction(
+        () => document.getElementById('instructions')?.style.display === 'none',
+        null,
+        { timeout: 10000 }
+    );
+    await page.waitForTimeout(300);
+    assert.ok(await shown('#touch-controls'), 'the overlay is back after resuming');
+    await page.keyboard.press('KeyX');
+    await page.waitForTimeout(300);
+    assert.ok(!(await shown('#touch-controls')), 'a key press hides the touch overlay');
+    await page.touchscreen.tap(300, 300);
+    await page.waitForTimeout(300);
+    assert.ok(await shown('#touch-controls'), 'the next touch brings it back');
+    console.log('✓ overlay follows the last device');
 
     assert.deepEqual(errors, [], 'no console errors');
     console.log('✓ touch live check passed');

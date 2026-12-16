@@ -177,7 +177,9 @@ export function initInput(
         updateDayNightButtonState: (isPressed: boolean) => {
             if (session.toggleDayNightBtn) {
                 session.toggleDayNightBtn.setAttribute('aria-checked', String(isPressed));
-                session.toggleDayNightBtn.title = isPressed ? 'Switch to Day (N)' : 'Switch to Night (N)';
+                session.toggleDayNightBtn.title = isPressed
+                    ? 'Switch to Day (N)'
+                    : 'Switch to Night (N)';
                 session.toggleDayNightBtn.innerHTML = isPressed
                     ? '<span aria-hidden="true">☀️</span> Switch to Day <span class="key-badge" aria-hidden="true">N</span>'
                     : '<span aria-hidden="true">🌙</span> Switch to Night <span class="key-badge" aria-hidden="true">N</span>';

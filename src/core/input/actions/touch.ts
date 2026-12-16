@@ -105,7 +105,16 @@ export class TouchDevice {
             role = 'look';
             if (this.lookId === null) this.lookId = id;
         }
-        this.fingers.set(id, { role, startX: x, startY: y, x, y, t0: t, moved: false, held: false });
+        this.fingers.set(id, {
+            role,
+            startX: x,
+            startY: y,
+            x,
+            y,
+            t0: t,
+            moved: false,
+            held: false,
+        });
         return role;
     }
 

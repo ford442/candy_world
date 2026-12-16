@@ -74,12 +74,20 @@ console.log('\nShared stick math');
     frame();
     const want = applyLookCurve(radialDeadzone(0.5, 0, STICK_DEADZONE), STICK_CURVE);
     const move = layer.get('move');
-    check('half deflection right → move.x = curve(deadzone(0.5))', near(move.axis.x, want.x, 1e-9), `got ${move.axis.x}, want ${want.x}`);
+    check(
+        'half deflection right → move.x = curve(deadzone(0.5))',
+        near(move.axis.x, want.x, 1e-9),
+        `got ${move.axis.x}, want ${want.x}`
+    );
     check('move.y stays 0 for a sideways push', near(move.axis.y, 0));
 
     dev.move(1, LEFT_X, Y - STICK_RADIUS_PX * 3);
     frame();
-    check('past the radius the stick reads full (1), up is +y', near(layer.get('move').axis.y, 1, 1e-9), `got ${layer.get('move').axis.y}`);
+    check(
+        'past the radius the stick reads full (1), up is +y',
+        near(layer.get('move').axis.y, 1, 1e-9),
+        `got ${layer.get('move').axis.y}`
+    );
 
     dev.move(1, LEFT_X + STICK_DEADZONE * STICK_RADIUS_PX * 0.5, Y);
     frame();
@@ -104,7 +112,11 @@ console.log('\nJoystick and drag-look');
     frame();
     const look = layer.get('look').axis;
     check('stick walks forward while the other finger looks', layer.get('move').axis.y > 0.99);
-    check('drag right turns right (radians per px)', near(look.x, 40 * TOUCH_LOOK_RAD_PER_PX), `got ${look.x}`);
+    check(
+        'drag right turns right (radians per px)',
+        near(look.x, 40 * TOUCH_LOOK_RAD_PER_PX),
+        `got ${look.x}`
+    );
     check('drag up looks up', near(look.y, 20 * TOUCH_LOOK_RAD_PER_PX), `got ${look.y}`);
 
     frame();
@@ -119,7 +131,10 @@ console.log('\nJoystick and drag-look');
     dev.up(2);
     dev.move(3, LEFT_X + 80, Y);
     frame();
-    check('when it lifts, the next look finger takes over', near(layer.get('look').axis.x, 20 * TOUCH_LOOK_RAD_PER_PX));
+    check(
+        'when it lifts, the next look finger takes over',
+        near(layer.get('look').axis.x, 20 * TOUCH_LOOK_RAD_PER_PX)
+    );
     dev.releaseAll();
     frame();
     check('releaseAll lets every finger go', dev.activeCount() === 0 && !layer.get('move').pressed);
@@ -128,12 +143,19 @@ console.log('\nJoystick and drag-look');
 console.log('\nSettings: sensitivity, invert Y, joystick side');
 {
     const { layer, dev, frame, saved } = rig();
-    layer.updateSettings({ lookSensitivity: { ...layer.getSettings().lookSensitivity, touch: 2 }, invertY: true });
+    layer.updateSettings({
+        lookSensitivity: { ...layer.getSettings().lookSensitivity, touch: 2 },
+        invertY: true,
+    });
     dev.down(2, RIGHT_X, Y);
     dev.move(2, RIGHT_X + 10, Y - 10);
     frame();
     const look = layer.get('look').axis;
-    check('touch look sensitivity scales the drag', near(look.x, 20 * TOUCH_LOOK_RAD_PER_PX), `got ${look.x}`);
+    check(
+        'touch look sensitivity scales the drag',
+        near(look.x, 20 * TOUCH_LOOK_RAD_PER_PX),
+        `got ${look.x}`
+    );
     check('invert Y applies to touch', near(look.y, -20 * TOUCH_LOOK_RAD_PER_PX), `got ${look.y}`);
     dev.up(2);
 
@@ -143,8 +165,14 @@ console.log('\nSettings: sensitivity, invert Y, joystick side');
     check('the setting persists', saved()?.settings.touch.joystickSide === 'right');
 
     const reloaded = new ActionLayer({ settings: saved()!.settings });
-    check('a reload keeps the side and the speed', reloaded.getSettings().touch.joystickSide === 'right' && reloaded.getSettings().lookSensitivity.touch === 2);
-    const bad = new ActionLayer({ settings: { touch: { joystickSide: 'up' } } as unknown as PersistedInput['settings'] });
+    check(
+        'a reload keeps the side and the speed',
+        reloaded.getSettings().touch.joystickSide === 'right' &&
+            reloaded.getSettings().lookSensitivity.touch === 2
+    );
+    const bad = new ActionLayer({
+        settings: { touch: { joystickSide: 'up' } } as unknown as PersistedInput['settings'],
+    });
     check('a corrupt side falls back to left', bad.getSettings().touch.joystickSide === 'left');
 }
 
@@ -188,7 +216,11 @@ console.log('\nTap and hold through the contexts');
     seen.length = 0;
     dev.down(1, RIGHT_X, Y);
     frame(HOLD_MS + 10);
-    check('a still hold opens the palette in build mode', seen.join() === 'build.palette', seen.join());
+    check(
+        'a still hold opens the palette in build mode',
+        seen.join() === 'build.palette',
+        seen.join()
+    );
     dev.up(1);
     frame();
     check('releasing a hold does not also tap', seen.join() === 'build.palette', seen.join());
@@ -204,7 +236,10 @@ console.log('\nTap and hold through the contexts');
     // The context stack blocks touch exactly as it blocks keys.
     for (const ctx of ['menu', 'photo', 'gizmo'] as const) {
         const pop = layer.pushContext(ctx);
-        check(`${ctx}: touches are left to the DOM`, dev.down(9, RIGHT_X, Y) === null && dev.down(10, LEFT_X, Y) === null);
+        check(
+            `${ctx}: touches are left to the DOM`,
+            dev.down(9, RIGHT_X, Y) === null && dev.down(10, LEFT_X, Y) === null
+        );
         dev.up(9);
         frame();
         check(`${ctx}: a tap reaches nothing`, seen.length === 0, seen.join());
@@ -250,7 +285,11 @@ console.log('\nThe app layer: move becomes keyStates, look turns the camera');
     updateInputActions(false);
     check('the joystick drives keyStates.forward', keyStates.forward && !keyStates.backward);
     const yaw = new THREE.Euler().setFromQuaternion(object.quaternion, 'YXZ').y;
-    check('drag-look turned the camera right (yaw down)', near(yaw, -50 * TOUCH_LOOK_RAD_PER_PX, 1e-6), `yaw ${yaw}`);
+    check(
+        'drag-look turned the camera right (yaw down)',
+        near(yaw, -50 * TOUCH_LOOK_RAD_PER_PX, 1e-6),
+        `yaw ${yaw}`
+    );
     dev.releaseAll();
     updateInputActions(false);
     check('releasing stops keyStates', !keyStates.forward);
