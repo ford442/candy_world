@@ -51,7 +51,7 @@
         "test:webgpu-probe": "tsx tests/webgpu-probe.test.mjs",
         "test:gpu-context-policy": "tsx tests/gpu-context-policy.test.mjs",
         "test:awakened": "node tests/awakened-persistence.mjs",
-        "test:rainbow": "tsx --import ./tests/support/register-wasm-hooks.mjs --test tests/rainbow-optics.test.ts && tsx --import ./tests/support/register-wasm-hooks.mjs tests/rainbow-wgsl.test.mjs",
+        "test:rainbow": "tsx --import ./tests/support/register-wasm-hooks.mjs --test tests/rainbow-optics.test.ts tests/rainbow-candy.test.ts && tsx --import ./tests/support/register-wasm-hooks.mjs tests/rainbow-wgsl.test.mjs",
         "test:weather-dispose": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/weather-effects-dispose.test.mjs",
         "test:blaster-grid": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/rainbow-blaster-grid.test.mjs",
         "test:ground": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/ground-system.test.mjs",

@@ -167,7 +167,18 @@ export interface RainbowLutOptions {
     /** Highest number of internal reflections traced (2 = primary + secondary). */
     maxOrder?: number;
     sunRadiusDeg?: number;
+    /** Gaussian blur of the primary (and of every order without its own), degrees. */
     dropBlurDeg?: number;
+    /** Gaussian blur of the secondary and higher orders, degrees. Defaults to dropBlurDeg. */
+    secondaryBlurDeg?: number;
+    /**
+     * Art palette: the linear sRGB colour each wavelength is drawn in, instead
+     * of its CIE colour. Its luminance is ignored (the CIE Y weight is kept),
+     * so the bow's brightness profile and every wavelength's angle stay
+     * physical; only the hue each wavelength carries changes. See
+     * rainbow-candy.ts.
+     */
+    palette?: (wavelengthNm: number, out: [number, number, number]) => void;
 }
 
 export interface RainbowLut {
@@ -180,6 +191,37 @@ export interface RainbowLut {
 
 export const RAINBOW_LUT_STEP_DEG = 0.05;
 export const RAINBOW_LUT_MAX_DEG = 90;
+
+/**
+ * Blur kernel at `stepDeg` spacing: the sun's disc projected on one axis (a
+ * semicircle) convolved with a Gaussian of `blurDeg`. Normalised to sum 1.
+ */
+function blurKernel(sunR: number, blurDeg: number, stepDeg: number): Float64Array {
+    const half = Math.ceil((sunR + 3 * blurDeg) / stepDeg);
+    const kernel = new Float64Array(2 * half + 1);
+    let kSum = 0;
+    const sub = 16;
+    for (let j = -half; j <= half; j++) {
+        let v = 0;
+        // Numerically convolve: integrate the semicircle against the Gaussian.
+        for (let s = 0; s < sub; s++) {
+            const x = -sunR + ((s + 0.5) / sub) * 2 * sunR;
+            const disc = Math.sqrt(Math.max(0, 1 - (x / sunR) ** 2));
+            const d = j * stepDeg - x;
+            v +=
+                disc *
+                (blurDeg > 0
+                    ? Math.exp(-0.5 * (d / blurDeg) ** 2)
+                    : Math.abs(d) < stepDeg / 2
+                      ? 1
+                      : 0);
+        }
+        kernel[j + half] = v;
+        kSum += v;
+    }
+    for (let j = 0; j < kernel.length; j++) kernel[j] /= kSum;
+    return kernel;
+}
 
 /**
  * Light scattered by a field of spherical drops, as a function of the angle θ
@@ -204,53 +246,50 @@ export function buildRainbowLut(opts: RainbowLutOptions = {}): RainbowLut {
     const maxOrder = opts.maxOrder ?? 2;
     const sunR = opts.sunRadiusDeg ?? SUN_ANGULAR_RADIUS_DEG;
     const blur = opts.dropBlurDeg ?? DROP_SIZE_BLUR_DEG;
+    const blur2 = opts.secondaryBlurDeg ?? blur;
+    const palette = opts.palette;
 
     const width = Math.round(maxDeg / stepDeg) + 1;
 
-    // Blur kernel: the sun disc projected on one axis (semicircle) convolved
-    // with a Gaussian.
-    const half = Math.ceil((sunR + 3 * blur) / stepDeg);
-    const kernel = new Float64Array(2 * half + 1);
-    let kSum = 0;
-    for (let j = -half; j <= half; j++) {
-        let v = 0;
-        // Numerically convolve: integrate the semicircle against the Gaussian.
-        const sub = 16;
-        for (let s = 0; s < sub; s++) {
-            const x = -sunR + ((s + 0.5) / sub) * 2 * sunR;
-            const disc = Math.sqrt(Math.max(0, 1 - (x / sunR) ** 2));
-            const d = j * stepDeg - x;
-            v +=
-                disc *
-                (blur > 0 ? Math.exp(-0.5 * (d / blur) ** 2) : Math.abs(d) < stepDeg / 2 ? 1 : 0);
-        }
-        kernel[j + half] = v;
-        kSum += v;
-    }
-    for (let j = 0; j < kernel.length; j++) kernel[j] /= kSum;
-
+    // Channels are CIE XYZ, or linear sRGB when a palette is given.
+    const sharp = new Float64Array(maxOrder * width * 3);
     const radiance = new Float64Array(width);
-    const xyzSharp = new Float64Array(width * 3);
     const xyz = new Float64Array(width * 3);
     const cmf: [number, number, number] = [0, 0, 0];
+    const pal: [number, number, number] = [0, 0, 0];
+    const weight: [number, number, number] = [0, 0, 0];
     let whiteX = 0;
     let whiteY = 0;
     let whiteZ = 0;
 
     const lambda0 = 380;
     const lambda1 = 730;
+    const minSin = Math.sin(2 * DEG);
     for (let w = 0; w < nWave; w++) {
         const lambda = lambda0 + ((w + 0.5) / nWave) * (lambda1 - lambda0);
         const n = waterRefractiveIndex(lambda);
         const power = planckRelative(lambda, SUN_TEMPERATURE_K);
         cieXyz(lambda, cmf);
-        whiteX += power * cmf[0];
-        whiteY += power * cmf[1];
-        whiteZ += power * cmf[2];
+        if (palette) {
+            // Same luminous weight (CIE Y), carried in the palette's hue.
+            palette(lambda, pal);
+            const lum = 0.2126 * pal[0] + 0.7152 * pal[1] + 0.0722 * pal[2];
+            const s = lum > 0 ? cmf[1] / lum : 0;
+            weight[0] = pal[0] * s;
+            weight[1] = pal[1] * s;
+            weight[2] = pal[2] * s;
+        } else {
+            weight[0] = cmf[0];
+            weight[1] = cmf[1];
+            weight[2] = cmf[2];
+        }
+        whiteX += power * weight[0];
+        whiteY += power * weight[1];
+        whiteZ += power * weight[2];
 
-        radiance.fill(0);
         const db = 1 / rays;
         for (let k = 1; k <= maxOrder; k++) {
+            radiance.fill(0);
             for (let s = 0; s < rays; s++) {
                 const b = (s + 0.5) * db;
                 const theta = angleFromAntisolarRad(deviationRad(n, k, b)) / DEG;
@@ -262,46 +301,55 @@ export function buildRainbowLut(opts: RainbowLutOptions = {}): RainbowLut {
                 radiance[i0] += flux * (1 - t);
                 if (i0 + 1 < width) radiance[i0 + 1] += flux * t;
             }
-        }
-        // Flux per bin -> radiance (per solid angle). sin θ is floored so the
-        // antisolar point (θ → 0, the geometric "glory" spike) stays finite.
-        const minSin = Math.sin(2 * DEG);
-        for (let i = 0; i < width; i++) {
-            radiance[i] /= Math.max(minSin, Math.sin(i * stepDeg * DEG));
-        }
-        for (let i = 0; i < width; i++) {
-            const e = radiance[i] * power;
-            xyzSharp[i * 3] += e * cmf[0];
-            xyzSharp[i * 3 + 1] += e * cmf[1];
-            xyzSharp[i * 3 + 2] += e * cmf[2];
+            // Flux per bin -> radiance (per solid angle). sin θ is floored so
+            // the antisolar point (θ → 0, the geometric "glory" spike) stays
+            // finite.
+            const base = (k - 1) * width * 3;
+            for (let i = 0; i < width; i++) {
+                const e = (radiance[i] * power) / Math.max(minSin, Math.sin(i * stepDeg * DEG));
+                sharp[base + i * 3] += e * weight[0];
+                sharp[base + i * 3 + 1] += e * weight[1];
+                sharp[base + i * 3 + 2] += e * weight[2];
+            }
         }
     }
 
-    // Blur once: convolution is linear, so blurring the summed XYZ equals
-    // blurring every wavelength first.
-    for (let i = 0; i < width; i++) {
-        let x = 0;
-        let y = 0;
-        let z = 0;
-        for (let j = -half; j <= half; j++) {
-            const idx = Math.min(width - 1, Math.max(0, i + j)) * 3;
-            const kv = kernel[j + half];
-            x += xyzSharp[idx] * kv;
-            y += xyzSharp[idx + 1] * kv;
-            z += xyzSharp[idx + 2] * kv;
+    // Blur each order once: convolution is linear, so blurring the summed
+    // channels equals blurring every wavelength first.
+    for (let k = 1; k <= maxOrder; k++) {
+        const kernel = blurKernel(sunR, k === 1 ? blur : blur2, stepDeg);
+        const half = (kernel.length - 1) / 2;
+        const base = (k - 1) * width * 3;
+        for (let i = 0; i < width; i++) {
+            let x = 0;
+            let y = 0;
+            let z = 0;
+            for (let j = -half; j <= half; j++) {
+                const idx = base + Math.min(width - 1, Math.max(0, i + j)) * 3;
+                const kv = kernel[j + half];
+                x += sharp[idx] * kv;
+                y += sharp[idx + 1] * kv;
+                z += sharp[idx + 2] * kv;
+            }
+            xyz[i * 3] += x;
+            xyz[i * 3 + 1] += y;
+            xyz[i * 3 + 2] += z;
         }
-        xyz[i * 3] = x;
-        xyz[i * 3 + 1] = y;
-        xyz[i * 3 + 2] = z;
     }
 
     // White balance: the whole spectrum maps to neutral grey (von Kries in RGB).
-    const white: [number, number, number] = [0, 0, 0];
-    xyzToLinearSrgb(whiteX, whiteY, whiteZ, white);
+    const white: [number, number, number] = [whiteX, whiteY, whiteZ];
+    if (!palette) xyzToLinearSrgb(whiteX, whiteY, whiteZ, white);
     const rgb: [number, number, number] = [0, 0, 0];
     const data = new Float32Array(width * 4);
     for (let i = 0; i < width; i++) {
-        xyzToLinearSrgb(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2], rgb);
+        if (palette) {
+            rgb[0] = xyz[i * 3];
+            rgb[1] = xyz[i * 3 + 1];
+            rgb[2] = xyz[i * 3 + 2];
+        } else {
+            xyzToLinearSrgb(xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2], rgb);
+        }
         let r = rgb[0] / white[0];
         let g = rgb[1] / white[1];
         let bl = rgb[2] / white[2];
