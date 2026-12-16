@@ -91,6 +91,7 @@ const _rainbowWeather: RainbowWeatherInput = {
     state: WeatherState.CLEAR,
     intensity: 0,
     clearingTimer: 0,
+    cloudDensity: 1,
 };
 
 export function updateVisualsPhase(
@@ -211,6 +212,7 @@ export function updateVisualsPhase(
     _rainbowWeather.state = weatherState;
     _rainbowWeather.intensity = weatherIntensity;
     _rainbowWeather.clearingTimer = weatherSystemRef ? weatherSystemRef.rainbowTimer : 0;
+    _rainbowWeather.cloudDensity = weatherSystemRef ? weatherSystemRef.cloudDensity : 1;
     updateRainbowSky(
         weatherSystemRef ? weatherSystemRef.rainbow : null,
         _scratchSunVector,

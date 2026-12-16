@@ -213,6 +213,27 @@ test('conditions: no bow at night, under overcast, or without drops', () => {
     }
 });
 
+test('conditions: a thinned cloud deck lets the sun through to the rain', () => {
+    const at = (state: string, intensity: number, deck: number) =>
+        rainbowStrength(rainbowConditionsFromWeather(state, intensity, 0, 20 * DEG, deck));
+    // A full deck (the default) is the weather's own cover.
+    assert.equal(
+        at('storm', 0.6, 1),
+        rainbowStrength(rainbowConditionsFromWeather('storm', 0.6, 0, 20 * DEG))
+    );
+    assert.ok(at('storm', 0.6, 1) < 0.02, 'overcast storm, full deck');
+    assert.ok(at('storm', 0.6, 0.3) > 0.4, 'storm under a shot-up deck');
+    let last = -Infinity;
+    for (let d = 1; d >= 0; d -= 0.05) {
+        const s = at('rain', 0.8, d);
+        assert.ok(s >= last - 1e-12, `rises as the deck thins (${d.toFixed(2)})`);
+        last = s;
+    }
+    assert.equal(at('clear', 0, 0.2), 0, 'thin cloud alone makes no bow');
+    const c = rainbowConditionsFromWeather('rain', 0.5, 0, 20 * DEG, 2);
+    assert.equal(c.cloudCover, 0.3 + 0.45 * 0.5, 'deck clamped to 1');
+});
+
 test('clearing mist envelope rises, holds and fades', () => {
     assert.equal(clearingMistEnvelope(0), 0);
     assert.ok(Math.abs(clearingMistEnvelope(42.5) - 0.5) < 1e-9);
@@ -227,19 +248,37 @@ test('updateRainbowSky drives the dome uniforms and visibility', () => {
 
     gameSunDir(CYCLE_DURATION * 0.95, sun); // deep night
     assert.ok(sun.y < 0);
-    updateRainbowSky(mesh, sun, { state: 'rain', intensity: 0.8, clearingTimer: 0 });
+    updateRainbowSky(mesh, sun, {
+        state: 'rain',
+        intensity: 0.8,
+        clearingTimer: 0,
+        cloudDensity: 1,
+    });
     assert.equal(mesh.visible, false, 'night');
     assert.equal(uRainbowIntensity.value, 0);
     assert.equal(isRainbowLutBuilt(), false, 'table not built while no bow is needed');
 
     sun.set(Math.cos(20 * DEG), Math.sin(20 * DEG), 0).normalize();
-    updateRainbowSky(mesh, sun, { state: 'storm', intensity: 1, clearingTimer: 0 });
+    updateRainbowSky(mesh, sun, {
+        state: 'storm',
+        intensity: 1,
+        clearingTimer: 0,
+        cloudDensity: 1,
+    });
     assert.equal(mesh.visible, false, 'heavy overcast');
+    updateRainbowSky(mesh, sun, {
+        state: 'storm',
+        intensity: 0.6,
+        clearingTimer: 0,
+        cloudDensity: 0.3,
+    });
+    assert.equal(mesh.visible, true, 'storm under a shot-up cloud deck');
 
     const strength = updateRainbowSky(mesh, sun, {
         state: 'clear',
         intensity: 0,
         clearingTimer: 20,
+        cloudDensity: 1,
     });
     assert.ok(strength > 0.3 && mesh.visible, 'after the storm');
     assert.equal(isRainbowLutBuilt(), true, 'table built on first bow');

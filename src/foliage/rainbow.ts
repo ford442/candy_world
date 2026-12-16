@@ -312,6 +312,8 @@ export interface RainbowWeatherInput {
     intensity: number;
     /** Seconds left of the post-storm clearing window (WeatherSystem.rainbowTimer). */
     clearingTimer: number;
+    /** Share of the cloud deck still standing, 0..1 (WeatherSystem.cloudDensity). */
+    cloudDensity: number;
 }
 
 /**
@@ -330,6 +332,7 @@ export function updateRainbowSky(
         weather.intensity,
         mist,
         elevation,
+        weather.cloudDensity,
         _conditions
     );
     const strength = rainbowStrength(c);

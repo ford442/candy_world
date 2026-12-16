@@ -13,7 +13,7 @@ move it.
 | `src/foliage/rainbow-candy.ts`                                                               | The candy grade: the pastel palette, softening and colour gain of the table, and the per-frame mood (weather), low-sun tint and rain-curtain patchiness. Also renderer-free |
 | `src/foliage/rainbow.ts`                                                                     | The sky dome: the TSL material, the half-float table texture, and `updateRainbowSky()` (the per-frame drive); the cloud helpers `rainbowCloudGlow()` and `candyIris()`      |
 | `src/foliage/cloud-batcher.ts`                                                               | The cloud material: its Fresnel sheen and the bow's light on clouds at its angle                                                                                            |
-| `src/core/game-loop-visuals.ts`                                                              | Calls `updateRainbowSky()` with the rendered sun vector and the weather                                                                                                     |
+| `src/core/game-loop-visuals.ts`                                                              | Calls `updateRainbowSky()` with the rendered sun vector, the weather and its cloud density                                                                                  |
 | `src/systems/weather/weather-effects.ts`                                                     | Creates the dome and counts down the post-storm clearing window (`rainbowTimer`)                                                                                            |
 | `tests/rainbow-optics.test.ts`, `tests/rainbow-candy.test.ts`, `tests/rainbow-wgsl.test.mjs` | `npm run test:rainbow` (part of `test:fast`)                                                                                                                                |
 
@@ -180,6 +180,13 @@ point overhead the antisolar point against that formula.
 | `storm`               | 0.85 + 0.15 · intensity | intensity     | overcast: strongly attenuated, gone at full intensity |
 | `clear` after a storm | 0.15                    | clearing mist | the classic clearing-storm rainbow                    |
 | `clear`               | 0.15                    | 0             | no drops, no bow                                      |
+
+The cover is then scaled by `WeatherSystem.cloudDensity`, the share of the
+cloud deck still standing (1 unless the player has been shooting clouds; it
+regrows over time). A storm under a deck shot down to 0.3 has cover 0.3, so the
+sun reaches its rain and a bow can form. Shooting clouds also thins the rain
+itself (`cloudDensity` scales the weather's target intensity), so the bow it
+opens up is a dimmer one.
 
 The clearing mist is a 45 s window that starts when a storm ends
 (`CLEARING_MIST_SECONDS`), fading in over 5 s and out over the last 5 s
