@@ -27,16 +27,40 @@ const _scratchMPos = new THREE.Vector3();
 const _scratchFPos = new THREE.Vector3();
 const _lastSpawnTimes = new Map<string, number>();
 
+/**
+ * Per-mushroom cloud state, kept off `userData` because it changes every
+ * frame. userData objects come in many hidden classes, so a number read or
+ * written there goes through V8's megamorphic path and boxes a fresh heap
+ * number each time; this class has one shape, so its fields update in place.
+ * Keyed weakly by the mushroom: a despawned mushroom takes its entry with it.
+ */
+class MushroomCloudState {
+    /** `_frame` of the last updateEcosystem that saw a cloud claim this mushroom. */
+    claimFrame = -1;
+    /** Seconds of rain from a cloud over it; turns giant above 3. */
+    wetness = 0;
+}
+const _cloudState = new WeakMap<THREE.Object3D, MushroomCloudState>();
+
+function cloudStateOf(mushroom: THREE.Object3D): MushroomCloudState {
+    let s = _cloudState.get(mushroom);
+    if (s === undefined) {
+        s = new MushroomCloudState();
+        _cloudState.set(mushroom, s);
+    }
+    return s;
+}
+
 export class EcosystemManager {
     private weatherSystem: WeatherSystem;
-    private _claimedMushroomsScratch: Set<string>;
+    /** Counts updateEcosystem passes; a mushroom is claimed this pass when its claimFrame equals it. */
+    private _frame = 0;
     private _lastSpawnCheck: number = 0;
     private _spawnCapPerFrame: number = 3;
     private _spawnThrottle: number = 0.5;
 
     constructor(weatherSystem: WeatherSystem) {
         this.weatherSystem = weatherSystem;
-        this._claimedMushroomsScratch = new Set();
     }
 
     /**
@@ -48,16 +72,17 @@ export class EcosystemManager {
         // Only run if we have active entities
         if (!foliageClouds || foliageClouds.length === 0 || trackedMushrooms.length === 0) return;
 
-        // TRACKING SET: Prevents multiple clouds from picking the same mushroom
-        // Use scratch set + clear() instead of allocating new Set() every frame
-        const claimedMushrooms = this._claimedMushroomsScratch;
-        claimedMushrooms.clear();
+        // Claims stop two clouds picking the same mushroom. A mushroom is claimed
+        // this pass when its claimFrame equals `frame`: bumping the counter
+        // releases every claim at once, where a cleared Set reallocated its
+        // table and regrew it on every add, each frame.
+        const frame = ++this._frame;
 
         // 1. Register existing locks first
         for (let i = 0, len = foliageClouds.length; i < len; i++) {
             const cloud = foliageClouds[i];
             if (cloud.userData.targetMushroom) {
-                claimedMushrooms.add(cloud.userData.targetMushroom.uuid);
+                cloudStateOf(cloud.userData.targetMushroom).claimFrame = frame;
             }
         }
 
@@ -83,7 +108,8 @@ export class EcosystemManager {
                 for (let j = 0, mLen = trackedMushrooms.length; j < mLen; j++) {
                     const m = trackedMushrooms[j];
                     // Rule: Don't target if already claimed by another cloud
-                    if (claimedMushrooms.has(m.uuid)) continue;
+                    const claim = _cloudState.get(m);
+                    if (claim !== undefined && claim.claimFrame === frame) continue;
 
                     // Rule: Favor Small mushrooms initially to grow them
                     // But if it's already Giant, we can still latch on if we are close (permanent barrier logic)
@@ -102,7 +128,7 @@ export class EcosystemManager {
 
                 if (candidate) {
                     cloud.userData.targetMushroom = candidate;
-                    claimedMushrooms.add(candidate.uuid); // Claim it immediately
+                    cloudStateOf(candidate).claimFrame = frame; // Claim it immediately
                 }
             }
 
@@ -122,11 +148,11 @@ export class EcosystemManager {
                 // Rain Logic
                 if (isCloudOverTarget(cloud, target.position)) {
                     // Increase Wetness
-                    if (!target.userData.wetness) target.userData.wetness = 0;
-                    target.userData.wetness += dt * 1.5;
+                    const state = cloudStateOf(target);
+                    state.wetness += dt * 1.5;
 
                     // Growth Threshold (~3 seconds of dedicated rain)
-                    if (target.userData.wetness > 3.0 && target.userData.size !== 'giant') {
+                    if (state.wetness > 3.0 && target.userData.size !== 'giant') {
                         this.transformMushroom(target);
                     }
                 }

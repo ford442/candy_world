@@ -307,8 +307,30 @@ const _fdTx = new THREE.Vector3();
 const _fdTz = new THREE.Vector3();
 const _normalScratch = new THREE.Vector3();
 
+const _sampleXZ = new Float64Array(2);
+
 export function sampleBakedGroundNormalInto(x: number, z: number, out: THREE.Vector3): boolean {
+    _sampleXZ[0] = x;
+    _sampleXZ[1] = z;
+    return sampleBakedGroundNormalAt(_sampleXZ, 0, 1, out);
+}
+
+/**
+ * sampleBakedGroundNormalInto for an (x, z) that already sits in an array,
+ * read at `src[xIndex]` and `src[zIndex]`. A per-entity loop over a simulation
+ * buffer passes indices instead of the coordinates: this function is too big
+ * to inline, and a float passed to a call that is not inlined is boxed into a
+ * new heap number, two per entity per frame.
+ */
+export function sampleBakedGroundNormalAt(
+    src: ArrayLike<number>,
+    xIndex: number,
+    zIndex: number,
+    out: THREE.Vector3
+): boolean {
     if (!_bakedNormalData) return false;
+    const x = src[xIndex];
+    const z = src[zIndex];
     const { normals, size, resolution } = _bakedNormalData;
     const halfSize = size * 0.5;
     if (

@@ -22,7 +22,8 @@ native-assist ABI (skips without `build:emcc` output), world health,
 fauna behaviour, presence protocol, Sugar Caves and Sky Islands traversal,
 startup capabilities, progressive boot stages, world extent, local/clustered lights, irradiance probes,
 post-FX, ground system and unified-ground parity, foliage interaction, shadow
-cascades, atmosphere reactivity, cookbook presets) plus five repo-integrity
+cascades, atmosphere reactivity, cookbook presets, frame-loop output parity
+for the allocation rework (`test:frame-alloc-parity`)) plus five repo-integrity
 guards (`test:docs-symbols`, `test:plan-integrity`, `test:foliage-barrel`,
 `test:cycles`, `test:baselines`) and the self-tests of the two CI guards
 (`test:baseline-direction`, `test:stale-squash`). `check:root-files` also runs
@@ -137,6 +138,36 @@ rows fail on `main` before #2166 at "draw count": the base never set
 
 `check:native-exports` also fails when `src/utils/native-exports.generated.ts`
 is stale (docs/NATIVE_LAYER.md, Decision 1c).
+
+## `npm run test:frame-alloc-parity`
+
+Inside `test:fast` (added 2026-12-18). Four node suites that pin the output
+of frame-loop code that was reworked to stop allocating, each against a golden
+taken from the code before the rework, frame by frame:
+
+- `tests/weather-ecosystem-claims.test.ts`: cloud → mushroom claims in
+  `updateEcosystem` (no mushroom taken from the cloud holding it, a falling
+  cloud frees its target on the next frame, a giant swap retargets the cloud
+  and leaves the new giant unclaimed for the rest of that frame), plus every
+  cloud's path.
+- `tests/foliage-animation-alloc.test.ts`: `triggerGrowth` scales (a batch of
+  four or more equals one plant per call; copied and replaced userData),
+  `animateFoliage`'s mushroom wobble with and without a `noteBuffer`, the WASM
+  wobble path before and after AS memory grows, and fallback animations that
+  read `animationOffset`.
+- `tests/fauna-matrices.test.ts`: a digest of every fauna instance matrix after
+  each of 40 `FaunaSystem.update` frames.
+- `tests/ribbon-normals.test.ts`: the melody ribbon's in-place normals against
+  three's `computeVertexNormals`, as raw float bits, over 260 frames.
+
+The goldens and the rules passed against the code before the rework and after
+it. Proven red, one break at a time, each failing at least one test: no
+immediate claim, claims kept for two frames, existing locks not registered,
+wetness rate 1.4 instead of 1.5, growth limits cached per plant instead of per
+userData, a wrong `minScale`, a scratch view not rebuilt after memory growth,
+`animationOffset` read as 0, a `noteBuffer` always present, fauna reading `y`
+for `z`, a shifted sampler `z`, and in the ribbon a flipped face normal, no
+zeroing, no normalizing, no `|| 1` guard and a wrong corner index.
 
 ## Garden DSP: `test:dsp-render`, `test:garden-events`, `test:generative-scheduler`
 
