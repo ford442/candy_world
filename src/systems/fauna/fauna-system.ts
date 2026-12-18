@@ -9,7 +9,7 @@ import { debugHooks } from '../../utils/debug-hooks.ts';
 import { profiler } from '../../utils/profiler.ts';
 import { World } from '../ecs/world.ts';
 import { getSeasonState } from '../environment/season-controller.ts';
-import { sampleBakedGroundNormalInto, fillGroundHeightsBatch, _fdDelta } from '../ground-system.ts';
+import { sampleBakedGroundNormalAt, fillGroundHeightsBatch, _fdDelta } from '../ground-system.ts';
 import { player } from '../physics/physics-types.ts';
 import {
     FaunaBehaviorRunner,
@@ -197,7 +197,8 @@ export class FaunaSystem {
             const x = this._heap[b];
             const z = this._heap[b + 2];
 
-            if (!sampleBakedGroundNormalInto(x, z, _normal)) {
+            // Indices, not x/z: the sampler is not inlined, and passing floats boxes them.
+            if (!sampleBakedGroundNormalAt(this._heap, b, b + 2, _normal)) {
                 const off = this._fallbackCount * 8;
                 this._fallbackPositions[off] = x - _fdDelta;
                 this._fallbackPositions[off + 1] = z;

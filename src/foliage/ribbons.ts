@@ -257,5 +257,78 @@ export function updateMelodyRibbons(group: THREE.Group, deltaTime: number, audio
     }
 
     positionAttr.needsUpdate = true;
-    mesh.geometry.computeVertexNormals();
+    computeRibbonNormals(mesh.geometry);
+}
+
+/**
+ * `geometry.computeVertexNormals()` done in place on the arrays, for the
+ * ribbon, whose geometry is rebuilt every frame. three's version goes through
+ * Vector3 temporaries and `setXYZ` calls that box every component (~5 KB a
+ * frame here). This is the same arithmetic in the same order as three's
+ * indexed path (r186: face normal (C - B) x (A - B) added to each corner,
+ * then each normal scaled by 1 / (length || 1)), with every sum stored to the
+ * Float32Array between triangles as there, so the normals are bit-identical.
+ * Anything but an indexed, non-interleaved, non-normalized xyz geometry with
+ * a normal attribute of the same count goes to three's.
+ */
+export function computeRibbonNormals(geometry: THREE.BufferGeometry): void {
+    const index = geometry.index;
+    const posAttr = geometry.getAttribute('position');
+    const normAttr = geometry.getAttribute('normal');
+    if (
+        !index ||
+        !(posAttr instanceof THREE.BufferAttribute) ||
+        !(normAttr instanceof THREE.BufferAttribute) ||
+        !(index instanceof THREE.BufferAttribute) ||
+        posAttr.itemSize !== 3 ||
+        normAttr.itemSize !== 3 ||
+        normAttr.count !== posAttr.count ||
+        posAttr.normalized ||
+        normAttr.normalized
+    ) {
+        geometry.computeVertexNormals();
+        return;
+    }
+    const p = posAttr.array;
+    const n = normAttr.array;
+    const idx = index.array;
+
+    for (let i = 0, il = normAttr.count * 3; i < il; i++) n[i] = 0;
+
+    for (let i = 0, il = index.count; i < il; i += 3) {
+        const a = idx[i] * 3;
+        const b = idx[i + 1] * 3;
+        const c = idx[i + 2] * 3;
+        const cbx = p[c] - p[b];
+        const cby = p[c + 1] - p[b + 1];
+        const cbz = p[c + 2] - p[b + 2];
+        const abx = p[a] - p[b];
+        const aby = p[a + 1] - p[b + 1];
+        const abz = p[a + 2] - p[b + 2];
+        const fx = cby * abz - cbz * aby;
+        const fy = cbz * abx - cbx * abz;
+        const fz = cbx * aby - cby * abx;
+        // three reads all three corners before writing; that differs from
+        // this only when a corner repeats, and then the face normal is 0.
+        n[a] += fx;
+        n[a + 1] += fy;
+        n[a + 2] += fz;
+        n[b] += fx;
+        n[b + 1] += fy;
+        n[b + 2] += fz;
+        n[c] += fx;
+        n[c + 1] += fy;
+        n[c + 2] += fz;
+    }
+
+    for (let i = 0, il = normAttr.count * 3; i < il; i += 3) {
+        const x = n[i];
+        const y = n[i + 1];
+        const z = n[i + 2];
+        const inv = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+        n[i] = x * inv;
+        n[i + 1] = y * inv;
+        n[i + 2] = z * inv;
+    }
+    normAttr.needsUpdate = true;
 }

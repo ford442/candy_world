@@ -18,21 +18,22 @@ import { spawnImpact } from './impacts.ts';
 import { median } from './material-core.ts';
 import { FoliageObject, AudioData, FoliageMaterial, ChannelData } from './types.ts';
 
-// WASM memory views for batch operations
 const foliageNeedsFadeBack = new WeakSet<FoliageMaterial>();
 let _dayResetMatCount = 0;
-let growthDataView: Float32Array | null = null;
-let bloomDataView: Float32Array | null = null;
-let scaleAnimDataView: Float32Array | null = null;
-let wobbleBufferView: Float32Array | null = null;
 
 // One scratch block in AS memory for the batch helpers below, malloc'd on first
-// use. Views are re-derived on every access because AS memory can grow (and
-// detach the old buffer) during any native call.
-const SCRATCH_GROWTH = 0; // 1024 floats
-const SCRATCH_BLOOM = 1024; // 1024 floats
-const SCRATCH_SCALE = 2048; // 1024 floats
-const SCRATCH_WOBBLE = 3072; // 256 floats
+// use, split into regions. Each region keeps one view, rebuilt only when the
+// memory's buffer changes: AS memory can grow (and detach the old buffer)
+// during any native call, so callers re-fetch the view after one.
+interface ScratchRegion {
+    readonly offset: number;
+    readonly length: number;
+    view: Float32Array | null;
+}
+const SCRATCH_GROWTH: ScratchRegion = { offset: 0, length: 1024, view: null };
+const SCRATCH_BLOOM: ScratchRegion = { offset: 1024, length: 1024, view: null };
+const SCRATCH_SCALE: ScratchRegion = { offset: 2048, length: 1024, view: null };
+const SCRATCH_WOBBLE: ScratchRegion = { offset: 3072, length: 256, view: null };
 const SCRATCH_FLOATS = 3328;
 let wasmScratch: NativeF32 | null = null;
 let wasmScratchFailed = false;
@@ -45,14 +46,44 @@ function scratchBlock(): NativeF32 | null {
     return wasmScratch;
 }
 
-function scratchView(offset: number, length: number): Float32Array | null {
+/** The region's view on the current memory; the same object until the memory grows. */
+function scratchView(region: ScratchRegion): Float32Array | null {
     const block = scratchBlock();
-    return block ? block.view.subarray(offset, offset + length) : null;
+    if (!block) return null;
+    const whole = block.view;
+    let view = region.view;
+    if (view === null || view.buffer !== whole.buffer) {
+        view = whole.subarray(region.offset, region.offset + region.length);
+        region.view = view;
+    }
+    return view;
 }
 
-function scratchPtr(offset: number): number {
-    return scratchBlock()!.ptr + offset * 4;
+function scratchPtr(region: ScratchRegion): number {
+    return scratchBlock()!.ptr + region.offset * 4;
 }
+
+/** Shared stand-ins for absent optional data; never written. */
+const NO_NOTES: readonly number[] = Object.freeze([]);
+const NO_MUSHROOM_CFG: Readonly<Record<string, number | undefined>> = Object.freeze({});
+
+/**
+ * Growth limits per plant, read every frame a plant grows or shrinks. They
+ * are also written to userData (initialScale/maxScale/minScale) as before,
+ * but reading a number back from userData boxes a fresh heap number each
+ * time (userData objects come in many hidden classes); this class has one
+ * shape. Keyed weakly by the userData object, so a plant whose userData is
+ * replaced is set up again exactly as the userData flag would have it, and a
+ * despawned plant takes its entry with it. Only this module writes the
+ * limits after setup.
+ */
+class GrowthLimits {
+    /** `maxScale ?? 1.5`, as the clamp reads it. */
+    max = 1.5;
+    /** `minScale`, or NaN when unset (a comparison with it is then false, as with undefined). */
+    min = NaN;
+}
+const _growthLimits = new WeakMap<object, GrowthLimits>();
 
 export * from './types.ts';
 
@@ -62,7 +93,7 @@ const _scratchWhite = new THREE.Color(0xffffff);
 const _scratchDarkColor = new THREE.Color(); // For applyWetEffect
 
 export function triggerGrowth(plants: FoliageObject[], intensity: number): void {
-    growthDataView = scratchView(SCRATCH_GROWTH, 1024);
+    let growthDataView = scratchView(SCRATCH_GROWTH);
 
     // Use WASM batch processing if available and we have enough plants
     if (isWasmReady() && wasmBatchGrowth && growthDataView && plants.length >= 4) {
@@ -97,7 +128,7 @@ export function triggerGrowth(plants: FoliageObject[], intensity: number): void 
 
         // Call WASM batch function
         wasmBatchGrowth(scratchPtr(SCRATCH_GROWTH), batchSize);
-        growthDataView = scratchView(SCRATCH_GROWTH, 1024);
+        growthDataView = scratchView(SCRATCH_GROWTH);
 
         // Apply results
         dataIdx = 0;
@@ -124,11 +155,11 @@ export function triggerGrowth(plants: FoliageObject[], intensity: number): void 
     }
 }
 
-/** JS fallback for single plant growth */
-function processGrowthJS(plant: FoliageObject, intensity: number): void {
+function growthLimitsOf(plant: FoliageObject): GrowthLimits {
     const ud = plant.userData;
+    let limits = _growthLimits.get(ud);
+    if (limits !== undefined) return limits;
 
-    // ⚡ OPTIMIZATION: Bypassed repeated undefined checks and property lookups by caching limits
     if (ud._growthLimitsInit === undefined) {
         if (ud.initialScale === undefined) {
             ud.initialScale = plant.scale.x;
@@ -140,15 +171,27 @@ function processGrowthJS(plant: FoliageObject, intensity: number): void {
         ud._growthLimitsInit = true;
     }
 
+    limits = new GrowthLimits();
+    limits.max = ud.maxScale ?? 1.5;
+    const min = ud.minScale as number | undefined;
+    limits.min = min === undefined ? NaN : min;
+    _growthLimits.set(ud, limits);
+    return limits;
+}
+
+/** JS fallback for single plant growth */
+function processGrowthJS(plant: FoliageObject, intensity: number): void {
+    const limits = growthLimitsOf(plant);
+
     const currentScale = plant.scale.x;
     const growthRate = intensity * 0.01;
     let nextScale = currentScale + growthRate;
 
     // Apply Limits
     if (growthRate > 0) {
-        if (nextScale > (ud.maxScale ?? 1.5)) nextScale = ud.maxScale ?? 1.5;
+        if (nextScale > limits.max) nextScale = limits.max;
     } else {
-        if (nextScale < ud.minScale) nextScale = ud.minScale;
+        if (nextScale < limits.min) nextScale = limits.min;
     }
 
     // Apply scale if changed
@@ -158,7 +201,7 @@ function processGrowthJS(plant: FoliageObject, intensity: number): void {
 }
 
 export function triggerBloom(flowers: FoliageObject[], intensity: number): void {
-    bloomDataView = scratchView(SCRATCH_BLOOM, 1024);
+    let bloomDataView = scratchView(SCRATCH_BLOOM);
 
     // Filter flowers first
     const flowerList: FoliageObject[] = [];
@@ -193,7 +236,7 @@ export function triggerBloom(flowers: FoliageObject[], intensity: number): void 
 
         // Call WASM batch function
         wasmBatchBloom(scratchPtr(SCRATCH_BLOOM), batchSize);
-        bloomDataView = scratchView(SCRATCH_BLOOM, 1024);
+        bloomDataView = scratchView(SCRATCH_BLOOM);
 
         // Apply results
         dataIdx = 0;
@@ -361,7 +404,6 @@ export function animateFoliage(
     isDay: boolean,
     isDeepNight: boolean = false
 ): void {
-    const offset = foliageObject.userData.animationOffset || 0;
     const type = foliageObject.userData.animationType;
 
     // --- Per-note flash application (emissive/color) with automatic fade-back ---
@@ -536,7 +578,7 @@ export function animateFoliage(
         const duration = foliageObject.userData.scaleAnimTime || 0.08;
         const t = Math.min(1.0, elapsed / (duration * 1000));
 
-        scaleAnimDataView = scratchView(SCRATCH_SCALE, 1024);
+        let scaleAnimDataView = scratchView(SCRATCH_SCALE);
 
         if (isWasmReady() && wasmBatchScaleAnimation && scaleAnimDataView && t < 1.0) {
             // Use WASM for scale animation calculation
@@ -552,7 +594,7 @@ export function animateFoliage(
 
             // Call WASM function
             wasmBatchScaleAnimation(scratchPtr(SCRATCH_SCALE), 1);
-            scaleAnimDataView = scratchView(SCRATCH_SCALE, 1024)!;
+            scaleAnimDataView = scratchView(SCRATCH_SCALE)!;
 
             // Apply results
             foliageObject.scale.x = scaleAnimDataView[5];
@@ -584,23 +626,23 @@ export function animateFoliage(
 
     // --- Mushroom wobble smoothing (median + lerp) ---
     if (foliageObject.userData.type === 'mushroom') {
-        const buf = foliageObject.userData.noteBuffer || [];
-
-        wobbleBufferView = scratchView(SCRATCH_WOBBLE, 256);
+        const buf: readonly number[] = foliageObject.userData.noteBuffer || NO_NOTES;
 
         // Use WASM if available and buffer has data
-        if (isWasmReady() && wasmSmoothWobble && wobbleBufferView && buf.length > 0) {
+        const wobbleBufferView =
+            buf.length > 0 && isWasmReady() && wasmSmoothWobble ? scratchView(SCRATCH_WOBBLE) : null;
+        if (wobbleBufferView) {
             // Copy buffer to WASM memory (max 64 floats = 256 bytes)
             const bufferSize = Math.min(buf.length, 64);
             for (let i = 0; i < bufferSize; i++) {
                 wobbleBufferView![i] = buf[i];
             }
 
-            const cfg = (CONFIG as any).reactivity?.mushroom || {};
+            const cfg = (CONFIG as any).reactivity?.mushroom || NO_MUSHROOM_CFG;
             const currentWobble = foliageObject.userData.wobbleCurrent || 0;
 
             // Call WASM smoothWobble function
-            const newWobble = wasmSmoothWobble(
+            const newWobble = wasmSmoothWobble!(
                 scratchPtr(SCRATCH_WOBBLE), // wobbleBuffer location
                 bufferSize,
                 currentWobble,
@@ -613,8 +655,8 @@ export function animateFoliage(
             foliageObject.userData.wobbleCurrent = newWobble;
         } else {
             // JS Fallback
-            const medianVel = median(buf);
-            const cfg = (CONFIG as any).reactivity?.mushroom || {};
+            const medianVel = median(buf as number[]);
+            const cfg = (CONFIG as any).reactivity?.mushroom || NO_MUSHROOM_CFG;
             const scale = cfg.scale || 1.0;
             const target = Math.min(
                 cfg.maxAmplitude ?? 1.0,
@@ -662,6 +704,10 @@ export function animateFoliage(
     // Note: Types handled by FoliageBatcher (sway, bounce, wobble, fiberWhip, etc.)
     // are skipped if the batcher successfully queued them.
     // The logic below handles types NOT yet migrated or if the batcher is full.
+
+    // Read only here: reading a number from userData boxes a heap number, and
+    // objects the batcher took above never use it.
+    const offset = foliageObject.userData.animationOffset || 0;
 
     if (isDeepNight) {
         const isNightFlower =

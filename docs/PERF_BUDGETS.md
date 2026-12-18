@@ -190,6 +190,103 @@ The `processPhysicsBatch → Float32Array` row is the heap wrapper of a
 `Float32Array` view (on a native buffer, so no backing store), not a fresh
 array.
 
+## Second measurement (2026-12-18): the top five rows removed
+
+Same configuration (`build:ci`, native tier **as/js**: AssemblyScript loaded,
+no C++ build; Chromium 158.0.8127.88, webgpu on SwiftShader, three 0.186.1,
+still camera). Three consecutive runs gave **31,773, 30,458 and 31,209
+B/frame** (`src/` 29,039 / 27,701 / 28,159), against 56,287 for `main` on the
+same machine that day. The baseline is the median run, 31,209.
+
+### What the bytes were
+
+Almost every byte in the old top rows was a **16-byte object**, which in this
+Chromium is a boxed double (a `HeapNumber`). The sample sizes show this:
+`HeapProfiler` samples carry a size, and those rows held nothing else. The
+`→ add` row was the exception: hash tables of about 2 KB. Three mechanisms
+produced the boxes:
+
+1. **Numbers in `userData`.** userData objects come in many hidden classes, so
+   V8 reads and writes their fields through the megamorphic path. Loading a
+   double field that way allocates a fresh heap number, and storing one does
+   too. Replayed on the live world, a store into `mushroom.userData.wobbleCurrent`
+   cost 15.8 B and a read of `userData.minScale` about 12 B. A store into
+   `Object3D.position.x`, `rotation._z` or `quaternion._x` cost under 1 B, so
+   three's math objects are not the problem.
+2. **Doubles passed to a call that is not inlined** are boxed for the call
+   (fauna's `sampleBakedGroundNormalInto(x, z, out)`, which is too big to
+   inline; three's `setXYZ` inside `computeVertexNormals`).
+3. **A `Set` cleared every frame.** `clear()` drops the table, and the next
+   adds regrow it from the smallest size.
+
+The scratch-view `subarray` calls were not a measurable source. Nor was the
+`|| []`: the profile showed no array-sized samples in those rows.
+
+### What changed
+
+| Before (B/frame) | Row                            | Change                                                                                                                                                    |
+| ---------------: | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|   6,883 + 2,607 | `updateEcosystem` (+ `→ add`)  | Claims are a per-frame integer stamp, and wetness a field, on one fixed-shape object per mushroom held in a `WeakMap`. Gone from the table.                |
+|           6,461 | `triggerGrowth`                | Growth limits cached per userData object (`WeakMap`, fixed shape), still written to userData. Gone.                                                       |
+|           5,717 | `animateFoliage`               | `animationOffset` read only on the fallback path; shared frozen empty `noteBuffer`/config; the wobble view made only when the buffer has notes. Now ~3,750. |
+|           4,920 | `computeVertexNormals` (three) | The ribbon computes its normals in place, with the same arithmetic in the same order (bit-identical, `tests/ribbon-normals.test.ts`). Gone.               |
+|           3,637 | `FaunaSystem.update`           | `sampleBakedGroundNormalAt(buffer, xIndex, zIndex, out)`: indices instead of floats. Now ~1,250.                                                          |
+
+`scratchView` (`animation.ts`) now keeps one view per region and rebuilds it
+when the AS memory's buffer changes, instead of making a `subarray` per call.
+`wasmBatchGrowth`, `wasmBatchBloom` and `wasmBatchScaleAnimation` are
+`const … = null` in `wasm-loader-core.ts`, so those WASM branches never run:
+growth, bloom and the scale animation always take the JS path.
+
+### Top 20 now (run 3)
+
+| B/frame | function                             | source                                                        |
+| ------: | ------------------------------------ | ------------------------------------------------------------- |
+|   3,751 | `animateFoliage`                     | `src/foliage/animation.ts:400`                                |
+|   1,894 | `updateFoliageAnimationLoop`         | `src/systems/music-reactivity/music-reactivity-foliage.ts:17` |
+|   1,787 | `updateFoliageMaterials`             | `src/foliage/animation.ts:316`                                |
+|   1,424 | `ArpeggioBatcher.update`             | `src/foliage/arpeggio-batcher.ts:414`                         |
+|   1,302 | `updateFoliageBatcherLOD`            | `src/systems/batcher-lod.ts:302`                              |
+|   1,215 | `FaunaSystem.update`                 | `src/systems/fauna/fauna-system.ts:147`                       |
+|   1,153 | `queueExtended`                      | `src/foliage/batcher/foliage-batcher-core.ts:399`             |
+|     963 | `runFrame`                           | `src/core/scheduler/scheduler.ts:201`                         |
+|     800 | `sample`                             | `src/core/input/actions/action-layer.ts:342`                  |
+|     593 | `updateVisualsPhase`                 | `src/core/game-loop-visuals.ts:97`                            |
+|     525 | `flush`                              | `src/core/batcher/instanced-batcher.ts:301`                   |
+|     496 | `_resolveQueries`                    | `three/build/three.webgpu.js:86605`                           |
+|     449 | `processPhysicsBatch`                | `src/foliage/batcher/foliage-batcher-core.ts:631`             |
+|     449 | `queue`                              | `src/foliage/batcher/foliage-batcher-core.ts:302`             |
+|     436 | `processPhysicsBatch → Float32Array` | `src/foliage/batcher/foliage-batcher-core.ts:631`             |
+|     386 | `flushSimpleBatches`                 | `src/foliage/batcher/foliage-batcher-core.ts:954`             |
+|     342 | `processPhysicsBatch → subarray`     | `src/foliage/batcher/foliage-batcher-core.ts:631`             |
+|     342 | `processSimpleBatch`                 | `src/foliage/batcher/foliage-batcher-core.ts:536`             |
+|     332 | `processExtendedBatch → Float32Array` | `src/foliage/batcher/foliage-batcher-core.ts:774`             |
+|     329 | `_update`                            | `three/build/three.webgpu.js:33882`                           |
+
+`updateFoliageMaterials` moves between runs with the weather (the wet-surface
+lerp runs only in rain); it was 686 in another run.
+
+Most of what remains is the same first mechanism: number reads and writes on
+`userData` in the batchers and in `animateFoliage`, such as `wobbleCurrent`,
+`animationOffset` in `queue` and `originalY`. Moving the hot per-entity fields
+out of `userData` into typed storage is the follow-up, not more local patches.
+
+### How to find a row's statement
+
+The profile names functions, not statements. What worked here:
+
+- Rerun with inlining off (`--js-flags=--no-turbo-inlining
+  --max-maglev-inlined-bytecode-size=0`), so callees get their own rows.
+  Doubles returned from or passed to the now-separate calls then box too, so
+  use this only to split a row.
+- Read the sample sizes in the raw profile (`profile.samples[].size`), not
+  only the totals: a 16-byte object is a heap number here.
+- Copy the suspect loop into the page and run it on the live objects (found
+  with `Runtime.queryObjects`) under `HeapProfiler.startSampling`, one
+  statement at a time.
+- `--js-flags=--trace-turbo-inlining` (browser stdout, `DEBUG=pw:browser`) says
+  which calls stayed out of line.
+
 ## Tolerance: 8%
 
 Repeatability on one build, one machine: nine runs before backing stores were

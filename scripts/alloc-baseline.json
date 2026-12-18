@@ -1,8 +1,8 @@
 {
-    "bytesPerFrame": 56117,
-    "srcBytesPerFrame": 47582,
-    "heapBytesPerFrame": 56113,
-    "backingBytesPerFrame": 2,
+    "bytesPerFrame": 31209,
+    "srcBytesPerFrame": 28159,
+    "heapBytesPerFrame": 31208,
+    "backingBytesPerFrame": 1,
     "tolerancePct": 8,
     "windows": 3,
     "framesPerWindow": 600,
@@ -16,130 +16,250 @@
         "description": "",
         "isFallbackAdapter": true
     },
-    "browser": "Chromium 158.0.8127.36",
+    "browser": "Chromium 158.0.8127.88",
     "three": "0.186.1",
     "nativeTier": "as/js",
-    "updatedAt": "2026-12-02",
+    "updatedAt": "2026-12-18",
     "topAllocators": [
-        {
-            "fn": "updateEcosystem",
-            "file": "src/systems/weather/weather-ecosystem.ts",
-            "line": 45,
-            "bytesPerFrame": 6883
-        },
-        {
-            "fn": "triggerGrowth",
-            "file": "src/foliage/animation.ts",
-            "line": 64,
-            "bytesPerFrame": 6461
-        },
         {
             "fn": "animateFoliage",
             "file": "src/foliage/animation.ts",
-            "line": 357,
-            "bytesPerFrame": 5717
-        },
-        {
-            "fn": "computeVertexNormals",
-            "file": "three/build/three.core.js",
-            "line": 19366,
-            "bytesPerFrame": 4920
-        },
-        {
-            "fn": "update",
-            "file": "src/systems/fauna/fauna-system.ts",
-            "line": 147,
-            "bytesPerFrame": 3637
-        },
-        {
-            "fn": "updateEcosystem → add",
-            "file": "src/systems/weather/weather-ecosystem.ts",
-            "line": 45,
-            "bytesPerFrame": 2607
+            "line": 400,
+            "bytesPerFrame": 3751
         },
         {
             "fn": "updateFoliageAnimationLoop",
             "file": "src/systems/music-reactivity/music-reactivity-foliage.ts",
             "line": 17,
-            "bytesPerFrame": 1821
+            "bytesPerFrame": 1894
+        },
+        {
+            "fn": "updateFoliageMaterials",
+            "file": "src/foliage/animation.ts",
+            "line": 316,
+            "bytesPerFrame": 1787
         },
         {
             "fn": "update",
             "file": "src/foliage/arpeggio-batcher.ts",
             "line": 414,
-            "bytesPerFrame": 1522
+            "bytesPerFrame": 1424
         },
         {
             "fn": "updateFoliageBatcherLOD",
             "file": "src/systems/batcher-lod.ts",
             "line": 302,
-            "bytesPerFrame": 1318
+            "bytesPerFrame": 1302
+        },
+        {
+            "fn": "update",
+            "file": "src/systems/fauna/fauna-system.ts",
+            "line": 147,
+            "bytesPerFrame": 1215
         },
         {
             "fn": "queueExtended",
             "file": "src/foliage/batcher/foliage-batcher-core.ts",
             "line": 399,
-            "bytesPerFrame": 1119
+            "bytesPerFrame": 1153
         },
         {
             "fn": "runFrame",
             "file": "src/core/scheduler/scheduler.ts",
             "line": 201,
-            "bytesPerFrame": 1011
+            "bytesPerFrame": 963
         },
         {
             "fn": "sample",
             "file": "src/core/input/actions/action-layer.ts",
-            "line": 340,
-            "bytesPerFrame": 837
-        },
-        {
-            "fn": "updateFoliageMaterials",
-            "file": "src/foliage/animation.ts",
-            "line": 273,
-            "bytesPerFrame": 608
+            "line": 342,
+            "bytesPerFrame": 800
         },
         {
             "fn": "updateVisualsPhase",
             "file": "src/core/game-loop-visuals.ts",
-            "line": 89,
-            "bytesPerFrame": 607
-        },
-        {
-            "fn": "processPhysicsBatch → Float32Array",
-            "file": "src/foliage/batcher/foliage-batcher-core.ts",
-            "line": 631,
-            "bytesPerFrame": 507
+            "line": 97,
+            "bytesPerFrame": 593
         },
         {
             "fn": "flush",
             "file": "src/core/batcher/instanced-batcher.ts",
             "line": 301,
-            "bytesPerFrame": 461
+            "bytesPerFrame": 525
         },
         {
             "fn": "_resolveQueries",
             "file": "three/build/three.webgpu.js",
             "line": 86605,
-            "bytesPerFrame": 439
+            "bytesPerFrame": 496
+        },
+        {
+            "fn": "processPhysicsBatch",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 631,
+            "bytesPerFrame": 449
         },
         {
             "fn": "queue",
             "file": "src/foliage/batcher/foliage-batcher-core.ts",
             "line": 302,
-            "bytesPerFrame": 433
+            "bytesPerFrame": 449
         },
         {
-            "fn": "t.raycast",
-            "file": "src/utils/interaction-utils.ts",
-            "line": 19,
-            "bytesPerFrame": 424
+            "fn": "processPhysicsBatch → Float32Array",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 631,
+            "bytesPerFrame": 436
+        },
+        {
+            "fn": "flushSimpleBatches",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 954,
+            "bytesPerFrame": 386
+        },
+        {
+            "fn": "processPhysicsBatch → subarray",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 631,
+            "bytesPerFrame": 342
         },
         {
             "fn": "processSimpleBatch",
             "file": "src/foliage/batcher/foliage-batcher-core.ts",
             "line": 536,
-            "bytesPerFrame": 410
+            "bytesPerFrame": 342
+        },
+        {
+            "fn": "processExtendedBatch → Float32Array",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 774,
+            "bytesPerFrame": 332
+        },
+        {
+            "fn": "_update",
+            "file": "three/build/three.webgpu.js",
+            "line": 33882,
+            "bytesPerFrame": 329
+        },
+        {
+            "fn": "processSimpleBatch → Float32Array",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 536,
+            "bytesPerFrame": 319
+        },
+        {
+            "fn": "_applyPoseState → Float32Array",
+            "file": "src/foliage/simple-flower-batcher.ts",
+            "line": 396,
+            "bytesPerFrame": 291
+        },
+        {
+            "fn": "handleSpawning",
+            "file": "src/systems/weather/weather-ecosystem.ts",
+            "line": 283,
+            "bytesPerFrame": 287
+        },
+        {
+            "fn": "updateDefaultState",
+            "file": "src/systems/physics/physics-core.ts",
+            "line": 330,
+            "bytesPerFrame": 281
+        },
+        {
+            "fn": "compute",
+            "file": "three/build/three.webgpu.js",
+            "line": 64538,
+            "bytesPerFrame": 278
+        },
+        {
+            "fn": "fillUnifiedGroundHeights → Float32Array",
+            "file": "src/utils/wasm-ground.ts",
+            "line": 97,
+            "bytesPerFrame": 259
+        },
+        {
+            "fn": "step",
+            "file": "src/core/scheduler/scheduler.ts",
+            "line": 267,
+            "bytesPerFrame": 255
+        },
+        {
+            "fn": "processExtendedBatch → subarray",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 774,
+            "bytesPerFrame": 253
+        },
+        {
+            "fn": "_applyPoseState → Float32Array",
+            "file": "src/foliage/flower-batcher.ts",
+            "line": 561,
+            "bytesPerFrame": 250
+        },
+        {
+            "fn": "processSimpleBatch → subarray",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 536,
+            "bytesPerFrame": 249
+        },
+        {
+            "fn": "spawnNearbyFoliage",
+            "file": "src/world/generation-spawn.ts",
+            "line": 16,
+            "bytesPerFrame": 246
+        },
+        {
+            "fn": "updateSkyWavePropagation",
+            "file": "src/systems/music-reactivity/music-reactivity-sky-wave.ts",
+            "line": 49,
+            "bytesPerFrame": 233
+        },
+        {
+            "fn": "updateTimeStampUID",
+            "file": "three/build/three.webgpu.js",
+            "line": 69269,
+            "bytesPerFrame": 208
+        },
+        {
+            "fn": "_resolveQueries → match",
+            "file": "three/build/three.webgpu.js",
+            "line": 86605,
+            "bytesPerFrame": 204
+        },
+        {
+            "fn": "t.raycast",
+            "file": "src/utils/interaction-utils.ts",
+            "line": 19,
+            "bytesPerFrame": 203
+        },
+        {
+            "fn": "findNearestClimbable",
+            "file": "src/systems/physics/physics-states.ts",
+            "line": 343,
+            "bytesPerFrame": 192
+        },
+        {
+            "fn": "_applyPoseState",
+            "file": "src/foliage/flower-batcher.ts",
+            "line": 561,
+            "bytesPerFrame": 185
+        },
+        {
+            "fn": "processWobbleBatch → Float32Array",
+            "file": "src/foliage/batcher/foliage-batcher-core.ts",
+            "line": 722,
+            "bytesPerFrame": 183
+        },
+        {
+            "fn": "_applyPoseState",
+            "file": "src/foliage/simple-flower-batcher.ts",
+            "line": 396,
+            "bytesPerFrame": 178
+        },
+        {
+            "fn": "_applyPoseState → subarray",
+            "file": "src/foliage/simple-flower-batcher.ts",
+            "line": 396,
+            "bytesPerFrame": 178
         }
     ]
 }
