@@ -38,6 +38,7 @@
         "emscripten": "Emscripten build for the native module",
         "public": "static files served as-is by Vite",
         "scripts": "build, check and ratchet scripts",
+        "snowball-relay": "snowball fight WebSocket relay (#2209); separate Node service deployed to storage.noahcohn.com",
         "src": "application source",
         "styles": "stylesheets imported by the app",
         "supabase": "shared-worlds schema, RLS and the validate-world edge function",
