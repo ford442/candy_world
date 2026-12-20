@@ -1,0 +1,24 @@
+# /etc/systemd/system/snowball-relay.service
+#
+# Rebuilt from the relay's README template and the 2026-12-20 status write-up (#2215),
+# not copied from the box. Diff it against the live unit before relying on it:
+#   diff snowball-relay/snowball-relay.service /etc/systemd/system/snowball-relay.service
+[Unit]
+Description=candy_world snowball relay
+After=network.target
+
+[Service]
+User=snowball
+WorkingDirectory=/opt/snowball-relay
+Environment=PORT=8787 HOST=127.0.0.1
+Environment=ALLOWED_ORIGINS=https://test.1ink.us,https://go.1ink.us,https://storage.noahcohn.com,http://localhost:5173
+ExecStart=/usr/bin/node server.js
+Restart=always
+MemoryMax=256M
+CPUQuota=50%
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

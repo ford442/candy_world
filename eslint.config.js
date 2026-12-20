@@ -66,6 +66,7 @@ export default tseslint.config(
             'tests/**',
             'verification/**',
             'scripts/**',
+            'snowball-relay/**',
         ],
     },
     eslint.configs.recommended,
