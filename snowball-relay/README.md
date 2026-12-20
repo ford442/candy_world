@@ -40,8 +40,13 @@ connect: edit `ALLOWED_ORIGINS` in `/etc/systemd/system/snowball-relay.service`,
 
 ## Updating the relay (on the box)
 
+`/opt/snowball-relay` holds the files of this folder at its top level, not a candy_world checkout: the unit's
+`WorkingDirectory` and `npm ci` both expect `server.js` and `package-lock.json` right there. To update from git, pull
+a candy_world checkout somewhere else and copy this folder's files over.
+
 ```bash
-# copy server.js / package*.json into /opt/snowball-relay (or git pull a checkout there), then:
+# from a candy_world checkout at $CHECKOUT (e.g. after git pull):
+sudo cp "$CHECKOUT"/snowball-relay/{server.js,package.json,package-lock.json} /opt/snowball-relay/
 sudo chown -R snowball:snowball /opt/snowball-relay
 sudo -u snowball bash -c 'cd /opt/snowball-relay && HOME=/tmp npm ci --omit=dev'
 sudo systemctl restart snowball-relay
