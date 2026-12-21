@@ -63,7 +63,9 @@ console.log('ok throw rate limit');
 // 6. round ends -> scoreboard -> next round; late joiner; room cap
 await a.wait(m => m.t === 'state' && m.state === 'scoreboard');
 await a.wait(m => m.t === 'state' && m.state === 'round' && m.endsAt > 0 && a.msgs.filter(x => x.t === 'state' && x.state === 'round').length >= 2);
-console.log('ok round loop');
+const round2 = a.msgs.filter(x => x.t === 'state' && x.state === 'round')[1];
+assert.ok(round2.players.every(p => p.score === 0 && p.hits === 0), 'a new round starts with zeroed scores');
+console.log('ok round loop + scores reset');
 c.send({ t: 'join', room: 'xmas', name: 'C' });
 await c.wait(m => m.t === 'welcome');
 b.ws.close();
@@ -83,4 +85,68 @@ assert.equal(relay.rooms.size, 0);
 console.log('ok room freed');
 
 await relay.close();
+
+// 9. hardening (review of #2216): none of these may take the process down
+const net = await import('node:net');
+const r2 = createRelay({ port: 0, joinTimeoutMs: 1000, maxClients: 4 });
+const port2 = await r2.listen();
+const client2 = (origin = ORIGIN) => {
+  const ws = new WebSocket(`ws://127.0.0.1:${port2}/snow`, { origin });
+  const c = { ws, msgs: [], closed: null };
+  ws.on('message', (d, isBin) => { if (!isBin) c.msgs.push(JSON.parse(d.toString())); });
+  c.open = new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); ws.on('unexpected-response', (_, r) => rej(new Error('http ' + r.statusCode))); });
+  c.closedP = new Promise((res) => ws.on('close', (code) => res(code)));
+  c.wait = async (pred, ms = 2000) => { const t = Date.now(); while (Date.now() - t < ms) { const f = c.msgs.find(pred); if (f) return f; await new Promise(r => setTimeout(r, 10)); } throw new Error('timeout waiting for message'); };
+  return c;
+};
+
+// 9a. malformed upgrade target gets a 403 instead of a crash
+const raw = await new Promise((res) => {
+  const sock = net.connect(port2, '127.0.0.1', () => sock.write(`GET //[ HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: ${ORIGIN}\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`));
+  let buf = ''; sock.on('data', (d) => (buf += d)); sock.on('close', () => res(buf)); sock.on('error', () => res(buf));
+});
+assert.match(raw, /403/);
+console.log('ok bad upgrade target rejected');
+
+// 9b. fields that throw when coerced: join, throw and hit
+const x = client2(), y = client2();
+await Promise.all([x.open, y.open]);
+x.ws.send('{"t":"join","room":{"toString":null}}');
+await x.wait(m => m.t === 'error' && m.reason === 'bad_room');
+x.ws.send('{"t":"join","room":"hard","name":{"toString":null},"emoji":[1]}');
+const wx = await x.wait(m => m.t === 'welcome');
+assert.equal(wx.players[0].name, 'Explorer');
+y.ws.send('{"t":"join","room":"hard","name":"Y"}');
+await x.wait(m => m.t === 'state' && m.state === 'round');
+x.ws.send('{"t":"throw","id":{"valueOf":null,"toString":null},"o":[0,0,0],"d":[0,0,1],"c":{"valueOf":null}}');
+y.ws.send('{"t":"hit","by":{"valueOf":null,"toString":null},"id":1}');
+x.ws.send('{"t":"ping","c":{"toString":null}}');
+await x.wait(m => m.t === 'pong');
+assert.equal(x.ws.readyState, 1);
+console.log('ok malformed fields tolerated');
+
+// 9c. a player number in use is never handed out again
+const room = r2.rooms.get('HARD');
+room.nextIdx = 250; // the old allocator wrapped to 0 here, x's number
+y.ws.close();
+await x.wait(m => m.t === 'left');
+const z = client2();
+await z.open;
+z.ws.send('{"t":"join","room":"hard","name":"Z"}');
+const wz = await z.wait(m => m.t === 'welcome');
+assert.notEqual(wz.you, wx.you);
+assert.equal(room.players.size, 2);
+console.log('ok player numbers stay unique');
+
+// 9d. sockets that never join are closed, and the socket cap holds
+const idle = client2();
+await idle.open;
+assert.equal(await idle.closedP, 4000);
+const fill = [client2(), client2()];
+await Promise.all(fill.map(f => f.open)); // x, z + 2 = 4 = maxClients
+await assert.rejects(client2().open, /503/);
+console.log('ok join timeout + socket cap');
+for (const c of [x, z, ...fill]) c.ws.close();
+await r2.close();
+
 console.log('ALL PASS');
