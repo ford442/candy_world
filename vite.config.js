@@ -189,6 +189,18 @@ export default defineConfig({
                     ) {
                         return 'debug';
                     }
+                    // Snowball fight mode (#2209): the relay transport and the mode
+                    // itself, loaded by the snowball/lazy.ts stub (in `app`) from the
+                    // menu entry. Its own chunk, not `net`, so joining a snowball room
+                    // never downloads supabase-js. Must come before the `net` rule.
+                    if (
+                        id.endsWith('/src/systems/net/snowball-protocol.ts') ||
+                        id.endsWith('/src/systems/net/room-transport.ts') ||
+                        id.endsWith('/src/systems/net/ws-transport.ts') ||
+                        (id.includes('/src/systems/snowball/') && !id.endsWith('/snowball/lazy.ts'))
+                    ) {
+                        return 'snowball';
+                    }
                     // Networking (#1975): presence, shared worlds, co-editing, the
                     // presence and Worlds start-screen panels. The stubs `app` calls
                     // (lazy.ts, shared-worlds-lazy.ts, the env-only supabase-config.ts,
