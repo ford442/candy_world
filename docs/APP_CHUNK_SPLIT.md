@@ -76,7 +76,7 @@ Confirm flags-off: `pnpm run analyze:bundle` or grep `dist/chunks/app-*.js` for
 | `playlist-ui`      | ~10 KB        | ~3 KB   | Boot (circular with `app`)                            |
 | `awakened`         | ~9 KB         | ~3 KB   | After world load (on by default; `?no_awakened` off)  |
 | `authoring`        | see build     | —       | First **B** (build mode + `TransformControls`)        |
-| `snowball`         | ~38 KB        | ~14 KB  | **⛄ Snowball Fight** on the start screen, or a `?snow=` link (`docs/SNOWBALL.md`) |
+| `snowball`         | ~42 KB        | ~15 KB  | **⛄ Snowball Fight** on the start screen, or a `?snow=` link (`docs/SNOWBALL.md`) |
 
 **Accepted Rollup circular-chunk warnings:** `weather ↔ app` only (since #1827;
 `playlist-ui` and `profiler` were fixed). Do **not** reintroduce `Circular chunk: compute ↔ app`,

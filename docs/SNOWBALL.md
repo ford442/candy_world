@@ -59,16 +59,18 @@ the transport state machine against a scripted in-memory relay.
 
 ## The mode (#2210, #2211, #2213, #2214)
 
-Code: `src/systems/snowball/`, in its own lazy `snowball` chunk (~38 KB). The
+Code: `src/systems/snowball/`, in its own lazy `snowball` chunk (~42 KB). The
 only part in `app` is `snowball/lazy.ts`: the start-screen button and the
 `snowball` frame system, a no-op until a room is joined.
 
 How to play:
 
 1. On the start screen, press **⛄ Snowball Fight**, pick a name, a snowman
-   emoji and a room code (or roll a new one), and press **Join room**. A
-   `?snow=CODE` link opens the panel with the code filled in; **Copy invite
-   link** makes one.
+   emoji, a candy colour and a room code (or roll a new one), and press
+   **Join room**. A `?snow=CODE` link opens the panel with the code filled in;
+   **Copy invite link** makes one. If the world is still loading, the panel
+   stays open as the lobby and lists who is in the room; it lists them again
+   whenever it is reopened while in a room.
 2. Enter the world. Everyone spawns at the same place, so the arena is the
    spawn area under a winter night sky with falling snow.
 3. Hold the fire button (left click) to charge and release to throw. A round
@@ -85,6 +87,16 @@ How to play:
 | `theme.ts`                   | Winter season override, night, and a snowfall box around the camera; undone on leave        |
 | `panel.ts`                   | The start-screen popover                                                                    |
 | `session.ts` / `registry.ts` | One live room wired into the scene and the frame                                            |
+
+Colour: the join frame carries an optional `color` (0xRRGGBB, one of the 12
+palette entries in the panel). The relay validates it and puts it on that
+player's row, and it tints their scarf, hat, name tag, snowballs and splats on
+every client. A row without one (no pick, or a relay deployed before the
+`color` field) falls back to the palette entry for the relay index, so old and
+new clients and relays mix safely.
+
+`npm run check:net-chunk` (after `vite build`) also fails if single-player boot
+statically reaches the `snowball` chunk.
 
 Rules the client follows:
 

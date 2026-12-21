@@ -34,6 +34,11 @@ export function playerColor(idx: number): number {
     ];
 }
 
+/** A player's colour: the one they joined with, else the palette entry for their index. */
+export function colorOfPlayer(p: Readonly<SnowPlayer>): number {
+    return p.color ?? playerColor(p.i);
+}
+
 export interface Ball {
     alive: boolean;
     from: number;
@@ -158,7 +163,7 @@ export class SnowballCore {
                         x: v.view.x,
                         y: v.view.y - 0.4,
                         z: v.view.z,
-                        color: playerColor(m.by),
+                        color: this.colorOf(m.by),
                         big: true,
                         victim: m.victim,
                     });
@@ -332,7 +337,7 @@ export class SnowballCore {
         b.d[2] = d[2];
         b.charge = c;
         b.bornMs = bornMs;
-        b.color = playerColor(from);
+        b.color = this.colorOf(from);
         const age = Math.max(0, (this._hooks.now() - bornMs) / 1000);
         arcPosition(o, d, age, b.pos);
         // Sweep the catch-up span too, so a fast-forwarded ball can still hit.
@@ -399,6 +404,12 @@ export class SnowballCore {
 
     private _applyScores(scores: SnowPlayer[]): void {
         for (const p of scores) this._upsert(p);
+    }
+
+    /** Colour of a relay index (scarf, hat, snowballs, splats). */
+    colorOf(idx: number): number {
+        const p = idx === this.you ? this.self : this.players.get(idx)?.info;
+        return p ? colorOfPlayer(p) : playerColor(idx);
     }
 
     /** For the HUD: name of a relay index, or a fallback. */

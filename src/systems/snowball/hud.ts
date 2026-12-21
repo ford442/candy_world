@@ -8,7 +8,7 @@ import { announce } from '../../ui/announcer.ts';
 import { el } from '../../ui/kit/index.ts';
 import type { RoomConnectionState } from '../net/room-transport.ts';
 import type { SnowPlayer, SnowRoundState } from '../net/snowball-protocol.ts';
-import { playerColor } from './core.ts';
+import { colorOfPlayer } from './core.ts';
 import { installSnowballStyles } from './style.ts';
 
 export interface HudState {
@@ -146,7 +146,9 @@ export class SnowballHud {
             this._banner.dataset.kind = b.warn ? 'warn' : 'info';
         }
 
-        const key = s.board.map((p) => `${p.i}:${p.score}:${p.name}`).join('|') + `#${s.you}`;
+        const key =
+            s.board.map((p) => `${p.i}:${p.score}:${p.name}:${p.color ?? ''}`).join('|') +
+            `#${s.you}`;
         if (key !== this._boardKey) {
             this._boardKey = key;
             this._board.replaceChildren(
@@ -154,7 +156,7 @@ export class SnowballHud {
                     const dot = el('span', { classes: ['sb-dot'] });
                     dot.style.setProperty(
                         '--sb-color',
-                        `#${playerColor(p.i).toString(16).padStart(6, '0')}`
+                        `#${colorOfPlayer(p).toString(16).padStart(6, '0')}`
                     );
                     return el('li', {
                         classes: [p.i === s.you && 'sb-me'],

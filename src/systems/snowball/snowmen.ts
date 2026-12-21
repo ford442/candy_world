@@ -14,7 +14,7 @@ import { color } from 'three/tsl';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import { safeRemoveAndDispose } from '../../utils/dispose-utils.ts';
 import { SNOW_LIMITS } from '../net/snowball-protocol.ts';
-import { playerColor, type RemoteSnowman } from './core.ts';
+import { colorOfPlayer, type RemoteSnowman } from './core.ts';
 
 const MAX = SNOW_LIMITS.maxRoomSize;
 const _m = new THREE.Matrix4();
@@ -97,6 +97,7 @@ export class SnowmanAvatars {
     private readonly _tagRoot: HTMLDivElement;
     private readonly _tags: HTMLDivElement[] = [];
     private readonly _tagText: string[] = [];
+    private readonly _tagTint: number[] = [];
     /** Hit wobble per relay index: seconds left. */
     private readonly _wobble = new Map<number, number>();
 
@@ -177,7 +178,7 @@ export class SnowmanAvatars {
             _m.toArray(this._body.instanceMatrix.array, n * 16);
             _m.toArray(this._accent.instanceMatrix.array, n * 16);
             _m.toArray(this._face.instanceMatrix.array, n * 16);
-            _c.setHex(playerColor(idx));
+            _c.setHex(colorOfPlayer(s.info));
             ic[n * 3] = _c.r;
             ic[n * 3 + 1] = _c.g;
             ic[n * 3 + 2] = _c.b;
@@ -185,13 +186,17 @@ export class SnowmanAvatars {
             // Name tag above the hat.
             const tag = this._tags[n];
             const text = `${s.info.emoji} ${s.info.name} · ${s.info.score}`;
-            if (this._tagText[n] !== text) {
+            const tint = _c.getHex();
+            if (this._tagText[n] !== text || this._tagTint[n] !== tint) {
                 this._tagText[n] = text;
+                this._tagTint[n] = tint;
                 tag.textContent = text;
                 tag.style.setProperty('--tag-color', `#${_c.getHexString()}`);
             }
+            // Standing inside a snowman (everyone spawns at one spot) has no usable projection.
+            const inside = _tag.set(v.x, v.y, v.z).distanceToSquared(camera.position) < 0.36;
             _tag.set(v.x, v.y + 0.25, v.z).project(camera);
-            if (_tag.z > 1 || w === 0) {
+            if (inside || _tag.z > 1 || w === 0) {
                 tag.hidden = true;
             } else {
                 tag.hidden = false;

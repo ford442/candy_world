@@ -53,7 +53,7 @@ export interface RoomTransport {
     readonly room: string;
 
     /** Connect (if needed) and join `room`. Rejoins the same room after each reconnect. */
-    join(room: string, name: string, emoji: string): void;
+    join(room: string, name: string, emoji: string, color?: number): void;
     /** Rate-limited to the relay's 30/s; extra calls are dropped. */
     sendPose(pose: SnowPose): void;
     /** Returns false if dropped (not joined, or over 4/s). */

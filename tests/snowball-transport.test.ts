@@ -287,6 +287,32 @@ test('join sends join + ping on open and reaches open on welcome', () => {
     assert.ok(Math.abs(h.t.serverNow() - (2_000_000 + h.timers.t)) < 5);
 });
 
+test('a join colour rides on the join frame; a bad one is left out', () => {
+    const h = harness();
+    h.t.join('xmas', 'Noah', '🍭', 0xff69b4);
+    h.sockets[0].open();
+    assert.deepEqual(h.sockets[0].json()[0], {
+        t: 'join',
+        room: 'XMAS',
+        name: 'Noah',
+        emoji: '🍭',
+        color: 0xff69b4,
+    });
+    const bad = harness();
+    bad.t.join('xmas', 'Noah', '🍭', 0x1000000);
+    bad.sockets[0].open();
+    assert.ok(!('color' in (bad.sockets[0].json()[0] as object)));
+});
+
+test('player rows accept an optional colour and reject a malformed one', () => {
+    const row = (color: string) =>
+        `{"t":"joined","player":{"i":1,"name":"B","emoji":"⛄","score":0,"hits":0${color}}}`;
+    assert.ok(parseServerMessage(row('')));
+    assert.ok(parseServerMessage(row(',"color":8900346')));
+    assert.equal(parseServerMessage(row(',"color":"red"')), null);
+    assert.equal(parseServerMessage(row(',"color":-1')), null);
+});
+
 test('pong refines the clock offset', () => {
     const h = harness();
     h.t.join('xmas', 'A', '⛄');

@@ -22,7 +22,7 @@ import {
     sweptHitsPlayer,
     type Vec3,
 } from '../src/systems/snowball/ballistics.ts';
-import { SnowballCore, playerColor } from '../src/systems/snowball/core.ts';
+import { SnowballCore, colorOfPlayer, playerColor } from '../src/systems/snowball/core.ts';
 import { PoseBuffer, lerpAngle } from '../src/systems/snowball/interp.ts';
 
 let passed = 0;
@@ -457,6 +457,27 @@ test('a rejoin that takes over a former remote index never lists me twice', () =
 test('player colours are stable per index', () => {
     assert.equal(playerColor(0), playerColor(12));
     assert.notEqual(playerColor(0), playerColor(1));
+});
+
+test('a joined colour wins over the index palette, for snowmen, balls and splats', () => {
+    const { tr, core } = setup(0);
+    tr.emit('joined', { t: 'joined', player: { ...P(1, 'B'), color: 0x123456 } });
+    tr.emit('joined', { t: 'joined', player: { ...P(0, 'A'), color: 0xabcdef } });
+    assert.equal(colorOfPlayer(core.players.get(1)!.info), 0x123456);
+    assert.equal(core.colorOf(1), 0x123456);
+    assert.equal(core.colorOf(0), 0xabcdef, 'own colour comes from the relay row too');
+    assert.equal(core.colorOf(2), playerColor(2), 'no colour: palette by index');
+    assert.equal(core.colorOf(99), playerColor(99), 'unknown player: palette by index');
+    tr.emit('throw', {
+        t: 'throw',
+        from: 1,
+        id: 7,
+        o: [50, 5, 50],
+        d: [0, 0, 1],
+        c: 0,
+        ts: tr.nowMs,
+    });
+    assert.equal(core.balls.find((b) => b.alive && b.from === 1)!.color, 0x123456);
 });
 
 console.log(`\nsnowball mode: ${passed} passed`);
