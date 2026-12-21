@@ -56,3 +56,47 @@ Behavior worth knowing:
 
 Tests: `npm run test:snowball` (part of `test:fast`) runs the wire format and
 the transport state machine against a scripted in-memory relay.
+
+## The mode (#2210, #2211, #2213, #2214)
+
+Code: `src/systems/snowball/`, in its own lazy `snowball` chunk (~38 KB). The
+only part in `app` is `snowball/lazy.ts`: the start-screen button and the
+`snowball` frame system, a no-op until a room is joined.
+
+How to play:
+
+1. On the start screen, press **⛄ Snowball Fight**, pick a name, a snowman
+   emoji and a room code (or roll a new one), and press **Join room**. A
+   `?snow=CODE` link opens the panel with the code filled in; **Copy invite
+   link** makes one.
+2. Enter the world. Everyone spawns at the same place, so the arena is the
+   spawn area under a winter night sky with falling snow.
+3. Hold the fire button (left click) to charge and release to throw. A round
+   starts once two players are in, lasts 120 s, and each hit is a point.
+
+| File                         | What it does                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `core.ts`                    | `SnowballCore`: roster, round state, the ball pool, hit tests, effects. No three.js, no DOM |
+| `ballistics.ts`              | Closed-form arcs `p(t) = o + d·t + ½gt²`, launch speed from charge, the swept capsule test  |
+| `interp.ts`                  | `PoseBuffer`: remote poses rendered 100 ms behind, short extrapolation, shortest-way yaw    |
+| `projectiles.ts`             | The pool as one instanced mesh: candy snow, tinted by thrower, stretched along flight       |
+| `snowmen.ts`                 | Remote players as candy snowmen with a scarf and hat in their colour, plus name tags        |
+| `hud.ts` / `style.ts`        | Room code, timer, scoreboard, connection banner, charge meter, hit frost, toasts            |
+| `theme.ts`                   | Winter season override, night, and a snowfall box around the camera; undone on leave        |
+| `panel.ts`                   | The start-screen popover                                                                    |
+| `session.ts` / `registry.ts` | One live room wired into the scene and the frame                                            |
+
+Rules the client follows:
+
+- **Throws** are spawned locally at once and sent once (`o`, `d`, `c`, a numeric
+  `id`). Every client draws the same arc from the throw's age; a remote throw
+  is fast-forwarded by its relay age, at most 0.25 s, and its first frame is
+  swept from the origin so the catch-up cannot skip a hit.
+- **Hits** are reported only by the victim, only during a round, and never for
+  the victim's own throws. Other clients despawn a ball that touches a remote
+  snowman for looks; only the relay's `score` moves the board.
+- **The pool** holds 64 balls and recycles the oldest when full.
+- **The fire button** throws snowballs instead of the rainbow blaster while in a
+  room; the blaster comes back on leave.
+
+Tests: `tests/snowball-mode.test.ts` (in `npm run test:snowball`).

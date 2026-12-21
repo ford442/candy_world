@@ -16,6 +16,7 @@ import { updateFaunaSystem } from '../systems/fauna/index.ts';
 import { initLivingScore, updateLivingScore } from '../systems/living-score.ts';
 import { updatePresenceSystem } from '../systems/net/lazy.ts';
 import { SYSTEM_BUDGETS } from '../systems/performance-budget/systems-budget.ts';
+import { updateSnowballSystem } from '../systems/snowball/lazy.ts';
 import { profiler } from '../utils/profiler.ts';
 import { updateSugarCavesTraversal } from '../world/sugar-caves-traversal.ts';
 import {
@@ -134,6 +135,20 @@ export const FRAME_SYSTEMS: readonly System[] = [
         id: 'presence',
         phase: 'simulate',
         update: (ctx) => updatePresenceSystem(ctx.dt, ctx.camera, ctx.player.position),
+    },
+    {
+        // Snowball fight mode (#2209): poses out, throws, hit tests, snowmen,
+        // HUD. A no-op until a room is joined from the start screen.
+        id: 'snowball',
+        phase: 'simulate',
+        after: ['player-view'],
+        update: (ctx) =>
+            updateSnowballSystem(
+                ctx.dt,
+                ctx.camera,
+                sceneRef ?? undefined,
+                (rendererRef as { domElement?: HTMLElement } | null)?.domElement
+            ),
     },
     {
         // Abilities, berries, HUD. Reads the player as physics left it.
