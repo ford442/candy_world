@@ -207,8 +207,9 @@ dependency. **`Snowball relay`** (`.github/workflows/snowball-relay.yml`) runs
 box, for PRs touching `snowball-relay/` or the workflow. Path-filtered, so it is
 not a required check.
 
-Proven red: the hardening tests added with this workflow fail against the relay
-as first committed in #2216, where a malformed upgrade target ends the process.
+Proven red: run against the relay as first committed in #2216 (the first commit
+of #2217), the tests added with this workflow failed with "a new round starts
+with zeroed scores".
 
 ## Baselines only go down
 
