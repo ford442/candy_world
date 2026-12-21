@@ -1,6 +1,7 @@
 import { initDebugPanelIfNeeded } from '../../debug/index.ts';
 import { getGpuContext } from '../../rendering/gpu-context.ts';
 import { initializeSaveSystemIntegration } from '../../systems/save-integration-lazy.ts';
+import { installSnowballEntry } from '../../systems/snowball/lazy.ts';
 import { initAnalyticsDebugIfNeeded } from '../../ui/analytics-debug-lazy.ts';
 import { markBootFatal } from '../../ui/boot-fatal.ts';
 import {
@@ -61,6 +62,7 @@ export function runLoadingBootstrap(): LoadingBootstrapResult {
 
     installPresenceStartScreenUI();
     installWorldsStartScreenUI();
+    installSnowballEntry();
 
     installRuntimeErrorOverlay();
     window.addEventListener('unhandledrejection', (event) => {

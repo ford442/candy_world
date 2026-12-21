@@ -10,6 +10,7 @@
     "simulate:entity-behaviors",
     "simulate:sugar-caves-traversal",
     "simulate:presence",
+    "simulate:snowball",
     "simulate:gameplay",
     "animate:beat-pulse",
     "animate:sky-weather-lighting",

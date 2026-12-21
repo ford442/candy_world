@@ -1,0 +1,442 @@
+/**
+ * Snowball mode rules (#2210, #2211, #2213): ballistic arcs, hit volumes,
+ * the interpolation buffer, and SnowballCore against a fake transport.
+ * No three.js, DOM or network. Run: tsx tests/snowball-mode.test.ts
+ */
+import assert from 'node:assert/strict';
+import type {
+    RoomConnectionState,
+    RoomTransport,
+    RoomTransportEvent,
+    RoomTransportEvents,
+    RoomTransportHandler,
+} from '../src/systems/net/room-transport.ts';
+import { RoomEmitter } from '../src/systems/net/room-transport.ts';
+import type { SnowPlayer, SnowThrowPayload } from '../src/systems/net/snowball-protocol.ts';
+import {
+    SNOWBALL,
+    arcPosition,
+    chargeFromHold,
+    launchVelocity,
+    segmentSegmentDistSq,
+    sweptHitsPlayer,
+    type Vec3,
+} from '../src/systems/snowball/ballistics.ts';
+import { SnowballCore, playerColor } from '../src/systems/snowball/core.ts';
+import { PoseBuffer, lerpAngle } from '../src/systems/snowball/interp.ts';
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+    fn();
+    passed++;
+    console.log(`ok ${name}`);
+}
+const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
+
+// ── ballistics ───────────────────────────────────────────────────────────────
+
+test('arc is closed-form, so frame rate cannot change it', () => {
+    const o: Vec3 = [1, 2, 3];
+    const d: Vec3 = [4, 10, -6];
+    const out: Vec3 = [0, 0, 0];
+    arcPosition(o, d, 0.5, out);
+    near(out[0], 3);
+    near(out[1], 2 + 5 + 0.5 * SNOWBALL.gravity * 0.25);
+    near(out[2], 0);
+    // 60 fps and 23 fps sampling land on the same point at t=1
+    const a: Vec3 = [0, 0, 0];
+    const b: Vec3 = [0, 0, 0];
+    let t = 0;
+    while (t < 1 - 1e-9) t += 1 / 60;
+    arcPosition(o, d, 1, a);
+    arcPosition(o, d, Math.round(t * 1e6) / 1e6, b);
+    near(a[1], b[1], 1e-3);
+});
+
+test('launch velocity scales with charge and lofts a level aim', () => {
+    const out: Vec3 = [0, 0, 0];
+    launchVelocity([0, 0, -2], 0, out);
+    near(out[2], -SNOWBALL.minSpeed);
+    near(out[1], SNOWBALL.minSpeed * SNOWBALL.loft, 1e-3);
+    launchVelocity([0, 0, -1], 1, out);
+    near(out[2], -SNOWBALL.maxSpeed);
+    launchVelocity([0, 0, -1], 7, out); // clamped
+    near(out[2], -SNOWBALL.maxSpeed);
+    assert.equal(chargeFromHold(0), 0);
+    assert.equal(chargeFromHold(SNOWBALL.chargeTime * 2), 1);
+});
+
+test('segment distance', () => {
+    near(segmentSegmentDistSq([0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]), 1);
+    near(segmentSegmentDistSq([0, 0, 0], [2, 0, 0], [1, -1, 1], [1, 1, 1]), 1);
+    near(segmentSegmentDistSq([0, 0, 0], [0, 0, 0], [3, 0, 0], [3, 0, 0]), 9);
+});
+
+test('player capsule: swept, feet to eye', () => {
+    const eye: Vec3 = [0, 1.8, 0];
+    assert.ok(
+        sweptHitsPlayer([-5, 1.0, 0], [5, 1.0, 0], eye, 1.8),
+        'through the chest in one frame'
+    );
+    assert.ok(!sweptHitsPlayer([-5, 1.0, 1.0], [5, 1.0, 1.0], eye, 1.8), 'a metre to the side');
+    assert.ok(!sweptHitsPlayer([-5, 2.6, 0], [5, 2.6, 0], eye, 1.8), 'over the head');
+    assert.ok(sweptHitsPlayer([0.5, 0.2, 0], [0.5, 0.25, 0], eye, 1.8), 'at the shins');
+});
+
+// ── interpolation ────────────────────────────────────────────────────────────
+
+test('pose buffer renders 100 ms behind and interpolates', () => {
+    const p = new PoseBuffer();
+    const out = { t: 0, x: 0, y: 0, z: 0, yaw: 0 };
+    assert.equal(p.sample(0, out), false);
+    p.push(1000, 0, 0, 0, 0);
+    p.push(1040, 4, 0, 0, 0);
+    p.push(1080, 8, 0, 0, 0);
+    p.sample(1160, out); // render time 1060
+    near(out.x, 6);
+    p.sample(1050, out); // before the first snapshot: hold it
+    near(out.x, 0);
+    p.sample(1400, out); // far past: extrapolate at most 120 ms then hold
+    near(out.x, 8 + 4 * 3);
+});
+
+test('yaw takes the short way round', () => {
+    near(lerpAngle(3, -3, 0.5), 3 + (2 * Math.PI - 6) / 2);
+    near(lerpAngle(0.5, 1.5, 0.5), 1);
+});
+
+// ── SnowballCore ─────────────────────────────────────────────────────────────
+
+class FakeTransport implements RoomTransport {
+    state: RoomConnectionState = 'open';
+    you = -1;
+    room = '';
+    clockOffset = 0;
+    nowMs = 0;
+    throws: SnowThrowPayload[] = [];
+    hits: [number, number][] = [];
+    acceptThrows = true;
+    private _em = new RoomEmitter();
+    join() {}
+    sendPose() {}
+    sendThrow(t: SnowThrowPayload) {
+        if (!this.acceptThrows) return false;
+        this.throws.push(JSON.parse(JSON.stringify(t)));
+        return true;
+    }
+    sendHit(by: number, id: number) {
+        this.hits.push([by, id]);
+        return true;
+    }
+    serverNow() {
+        return this.nowMs + this.clockOffset;
+    }
+    on<K extends RoomTransportEvent>(e: K, h: RoomTransportHandler<K>) {
+        return this._em.on(e, h);
+    }
+    off<K extends RoomTransportEvent>(e: K, h: RoomTransportHandler<K>) {
+        this._em.off(e, h);
+    }
+    emit<K extends RoomTransportEvent>(e: K, ev: RoomTransportEvents[K]) {
+        this._em.emit(e, ev);
+    }
+    close() {}
+}
+
+const P = (i: number, name: string, score = 0, hits = 0): SnowPlayer => ({
+    i,
+    name,
+    emoji: '⛄',
+    score,
+    hits,
+});
+
+function setup(you = 0) {
+    const tr = new FakeTransport();
+    const clock = { t: 10_000 };
+    tr.nowMs = 1_000_000;
+    const core = new SnowballCore(tr, {
+        groundHeight: () => 0,
+        eyeHeight: 1.8,
+        now: () => clock.t,
+    });
+    tr.you = you;
+    tr.emit('welcome', {
+        t: 'welcome',
+        you,
+        room: 'XMAS',
+        now: tr.nowMs,
+        state: 'round',
+        endsAt: tr.nowMs + 120_000,
+        players: [P(0, 'A'), P(1, 'B'), P(2, 'C')],
+    });
+    const step = (ms: number) => {
+        clock.t += ms;
+        tr.nowMs += ms;
+    };
+    return { tr, core, clock, step };
+}
+
+test('welcome builds the roster without the local player', () => {
+    const { core } = setup(0);
+    assert.equal(core.you, 0);
+    assert.deepEqual([...core.players.keys()], [1, 2]);
+    assert.equal(core.self?.name, 'A');
+    assert.equal(core.secondsLeft(), 120);
+    assert.deepEqual(
+        core.scoreboard().map((p) => p.i),
+        [0, 1, 2]
+    );
+});
+
+test('throws need a round, respect cooldown, and send numeric ids', () => {
+    const { tr, core, step } = setup(0);
+    const eye: Vec3 = [0, 1.8, 0];
+    assert.ok(core.throwSnowball(eye, [0, 0, -1], 0.5));
+    assert.ok(!core.throwSnowball(eye, [0, 0, -1], 0.5), 'cooldown');
+    step(SNOWBALL.cooldown * 1000);
+    assert.ok(core.throwSnowball(eye, [0, 0, -1], 0));
+    assert.deepEqual(
+        tr.throws.map((t) => t.id),
+        [1, 2]
+    );
+    assert.equal(typeof tr.throws[0].id, 'number');
+    assert.equal(tr.throws[0].c, 0.5);
+    assert.equal(core.liveCount(), 2);
+    tr.emit('state', {
+        t: 'state',
+        state: 'scoreboard',
+        endsAt: tr.nowMs + 10_000,
+        now: tr.nowMs,
+        players: [],
+    });
+    step(1000);
+    assert.ok(!core.throwSnowball(eye, [0, 0, -1], 0), 'no throws on the scoreboard');
+    // a relay-side rate-limit refusal does not spawn or burn the id
+    tr.emit('state', {
+        t: 'state',
+        state: 'round',
+        endsAt: tr.nowMs + 120_000,
+        now: tr.nowMs,
+        players: [P(0, 'A')],
+    });
+    tr.acceptThrows = false;
+    assert.ok(!core.throwSnowball(eye, [0, 0, -1], 0));
+    tr.acceptThrows = true;
+    assert.ok(core.throwSnowball(eye, [0, 0, -1], 0));
+    assert.equal(tr.throws.at(-1)!.id, 3);
+});
+
+test('a remote throw at me is reported once, by me', () => {
+    const { tr, core, step } = setup(0);
+    const eye: Vec3 = [0, 1.8, 0];
+    // Player 1 stands 10 m away and throws straight at my chest.
+    tr.emit('throw', {
+        t: 'throw',
+        from: 1,
+        id: 7,
+        o: [0, 1.2, -10],
+        d: [0, 0.5 * 14 * 0.5, 20],
+        c: 0,
+        ts: tr.nowMs,
+    });
+    assert.equal(core.liveCount(), 1);
+    for (let i = 0; i < 60 && core.liveCount(); i++) {
+        step(16);
+        core.update(eye);
+    }
+    assert.deepEqual(tr.hits, [[1, 7]]);
+    assert.ok(core.effects.some((e) => e.kind === 'hit-me' && e.by === 1));
+    // The same throw arriving again (e.g. duplicated) is not respawned while alive,
+    // and is reported at most once more only if it hits again: the relay dedupes.
+    assert.equal(core.liveCount(), 0);
+});
+
+test('my own throw never hits me', () => {
+    const { tr, core, step } = setup(0);
+    const eye: Vec3 = [0, 1.8, 0];
+    core.throwSnowball(eye, [0, 1, 0], 0); // straight up, falls back on my head
+    for (let i = 0; i < 300 && core.liveCount(); i++) {
+        step(16);
+        core.update(eye);
+    }
+    assert.equal(tr.hits.length, 0);
+});
+
+test('hits outside a round are not reported', () => {
+    const { tr, core, step } = setup(0);
+    tr.emit('throw', {
+        t: 'throw',
+        from: 1,
+        id: 1,
+        o: [0, 1.2, -3],
+        d: [0, 3, 20],
+        c: 0,
+        ts: tr.nowMs,
+    });
+    tr.emit('state', {
+        t: 'state',
+        state: 'scoreboard',
+        endsAt: 0,
+        now: tr.nowMs,
+        players: [P(0, 'A'), P(1, 'B')],
+    });
+    for (let i = 0; i < 60; i++) {
+        step(16);
+        core.update([0, 1.8, 0]);
+    }
+    assert.equal(tr.hits.length, 0);
+});
+
+test('late remote throws are fast-forwarded, capped', () => {
+    const { tr, core } = setup(0);
+    tr.emit('throw', {
+        t: 'throw',
+        from: 1,
+        id: 1,
+        o: [0, 5, 0],
+        d: [10, 0, 0],
+        c: 0,
+        ts: tr.nowMs - 100,
+    });
+    tr.emit('throw', {
+        t: 'throw',
+        from: 2,
+        id: 1,
+        o: [0, 5, 0],
+        d: [10, 0, 0],
+        c: 0,
+        ts: tr.nowMs - 5000,
+    });
+    core.update([100, 1.8, 100]);
+    const [a, b] = core.balls.filter((x) => x.alive);
+    near(a.pos[0], 1, 0.05);
+    near(b.pos[0], SNOWBALL.maxCatchUp * 10, 0.05);
+});
+
+test('a duplicate throw event does not spawn twice', () => {
+    const { tr, core } = setup(0);
+    const m = {
+        t: 'throw' as const,
+        from: 1,
+        id: 4,
+        o: [0, 5, 0] as Vec3,
+        d: [1, 0, 0] as Vec3,
+        c: 0,
+        ts: tr.nowMs,
+    };
+    tr.emit('throw', m);
+    tr.emit('throw', m);
+    assert.equal(core.liveCount(), 1);
+});
+
+test('score events update everyone identically and despawn the ball', () => {
+    const a = setup(0);
+    const b = setup(1);
+    const scores = [P(0, 'A', 1, 0), P(1, 'B', 0, 1), P(2, 'C')];
+    a.core.throwSnowball([0, 1.8, 0], [0, 0, -1], 0);
+    for (const s of [a, b]) s.tr.emit('score', { t: 'score', by: 0, victim: 1, id: 1, scores });
+    assert.deepEqual(a.core.scoreboard(), b.core.scoreboard());
+    assert.equal(a.core.scoreboard()[0].i, 0);
+    assert.equal(a.core.liveCount(), 0);
+    assert.ok(a.core.effects.some((e) => e.kind === 'scored' && e.victim === 1));
+    assert.ok(!b.core.effects.some((e) => e.kind === 'scored'));
+});
+
+test('balls land on the ground and the pool never grows', () => {
+    const { tr, core, step } = setup(0);
+    for (let i = 0; i < 100; i++) {
+        tr.emit('throw', {
+            t: 'throw',
+            from: 1,
+            id: i + 1,
+            o: [50, 3, 50],
+            d: [0, 0, 1],
+            c: 0,
+            ts: tr.nowMs,
+        });
+    }
+    assert.equal(core.balls.length, SNOWBALL.poolSize);
+    assert.equal(core.liveCount(), SNOWBALL.poolSize);
+    for (let i = 0; i < 120; i++) {
+        step(16);
+        core.update([0, 1.8, 0]);
+    }
+    assert.equal(core.liveCount(), 0);
+    assert.ok(core.effects.filter((e) => e.kind === 'splat').length >= SNOWBALL.poolSize);
+});
+
+test('balls splat on remote snowmen without scoring', () => {
+    const { tr, core, step } = setup(0);
+    const s1 = core.players.get(1)!;
+    for (let k = 0; k < 5; k++) s1.poses.push(10_000 - 200 + k * 40, 0, 1.8, -10, 0);
+    core.throwSnowball([0, 1.8, 0], [0, 0, -1], 1);
+    for (let i = 0; i < 60 && core.liveCount(); i++) {
+        step(16);
+        core.update([0, 1.8, 0]);
+    }
+    assert.equal(core.liveCount(), 0);
+    assert.equal(tr.hits.length, 0);
+    assert.ok(core.effects.some((e) => e.kind === 'splat'));
+});
+
+test('roster follows joined / left / state, and a new round clears balls', () => {
+    const { tr, core } = setup(0);
+    tr.emit('joined', { t: 'joined', player: P(5, 'E') });
+    assert.ok(core.players.has(5));
+    tr.emit('left', { t: 'left', i: 2 });
+    assert.ok(!core.players.has(2));
+    tr.emit('state', {
+        t: 'state',
+        state: 'scoreboard',
+        endsAt: tr.nowMs + 10_000,
+        now: tr.nowMs,
+        players: [P(0, 'A'), P(5, 'E')],
+    });
+    assert.deepEqual([...core.players.keys()], [5]);
+    tr.emit('throw', {
+        t: 'throw',
+        from: 5,
+        id: 1,
+        o: [0, 5, 0],
+        d: [1, 0, 0],
+        c: 0,
+        ts: tr.nowMs,
+    });
+    assert.equal(core.liveCount(), 0, 'throws outside a round are ignored');
+    core.throwSnowball([0, 1.8, 0], [0, 0, 1], 0);
+    tr.emit('state', {
+        t: 'state',
+        state: 'round',
+        endsAt: tr.nowMs + 120_000,
+        now: tr.nowMs,
+        players: [P(0, 'A'), P(5, 'E')],
+    });
+    assert.equal(core.liveCount(), 0);
+});
+
+test('a rejoin after reconnect resets the throw counter and roster', () => {
+    const { tr, core } = setup(0);
+    core.throwSnowball([0, 1.8, 0], [0, 0, 1], 0);
+    tr.emit('welcome', {
+        t: 'welcome',
+        you: 9,
+        room: 'XMAS',
+        now: tr.nowMs,
+        state: 'round',
+        endsAt: tr.nowMs + 50_000,
+        players: [P(1, 'B'), P(9, 'A')],
+    });
+    assert.equal(core.you, 9);
+    assert.deepEqual([...core.players.keys()], [1]);
+    assert.equal(core.liveCount(), 0);
+    core.throwSnowball([0, 1.8, 0], [0, 0, 1], 0);
+    assert.equal(tr.throws.at(-1)!.id, 1);
+});
+
+test('player colours are stable per index', () => {
+    assert.equal(playerColor(0), playerColor(12));
+    assert.notEqual(playerColor(0), playerColor(1));
+});
+
+console.log(`\nsnowball mode: ${passed} passed`);

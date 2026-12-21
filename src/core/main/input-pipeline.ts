@@ -16,6 +16,7 @@ import { InteractionSystem } from '../../systems/interaction.ts';
 import { setShrineTravelCamera } from '../../systems/shrine-travel.ts';
 import { registerPhotoModeInit } from '../../systems/photo-mode/lazy.ts';
 import { player } from '../../systems/physics/index.ts';
+import { isSnowballActive } from '../../systems/snowball/lazy.ts';
 import { placePlayerAtConfiguredSpawn } from '../../systems/player-spawn.ts';
 import { mountAbilityHud } from '../../ui/ability-hud.ts';
 import { announcePolite } from '../../ui/announcer.ts';
@@ -159,6 +160,8 @@ export async function runInputPipeline(ctx: MainContext): Promise<void> {
     });
     input.onPress('fire', () => {
         if (!isPlayLocked()) return;
+        // In a snowball room the button throws (hold to charge); the snowball system reads it.
+        if (isSnowballActive()) return;
         // An interactable under the reticle takes the click; otherwise fire.
         if (ctx.interactionSystem?.triggerClick?.()) return;
         camera.getWorldDirection(_scratchClickDir);

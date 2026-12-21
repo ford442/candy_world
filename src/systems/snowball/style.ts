@@ -1,0 +1,68 @@
+/**
+ * @file style.ts
+ * @brief Snowball mode CSS, injected once when the mode's chunk first loads.
+ */
+
+const CSS = `
+.snowball-hud { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 160;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;
+  font: 600 13px/1.3 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 3px rgba(20, 30, 70, 0.6); }
+.snowball-hud .sb-top { display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-radius: 999px;
+  background: rgba(120, 150, 230, 0.45); backdrop-filter: blur(6px); }
+.snowball-hud .sb-room { letter-spacing: 0.12em; }
+.snowball-hud .sb-timer { font-variant-numeric: tabular-nums; font-size: 16px; min-width: 3.2em; text-align: center; }
+.snowball-hud .sb-board { list-style: none; margin: 0; padding: 6px 10px; border-radius: 12px; min-width: 180px;
+  background: rgba(40, 50, 110, 0.35); backdrop-filter: blur(6px); }
+.snowball-hud .sb-board li { display: flex; gap: 8px; justify-content: space-between; font-weight: 500; }
+.snowball-hud .sb-board li.sb-me { font-weight: 800; }
+.snowball-hud .sb-board .sb-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px;
+  background: var(--sb-color, #fff); box-shadow: 0 0 4px var(--sb-color, #fff); }
+.snowball-hud .sb-banner { padding: 4px 12px; border-radius: 10px; background: rgba(255, 105, 180, 0.55); }
+.snowball-hud .sb-banner[data-kind="warn"] { background: rgba(255, 140, 60, 0.7); }
+.snowball-hud .sb-hint { font-weight: 500; font-size: 11px; opacity: 0.85; }
+.snowball-charge { position: fixed; left: 50%; top: calc(50% + 22px); width: 64px; height: 6px; margin-left: -32px;
+  border-radius: 3px; background: rgba(255, 255, 255, 0.25); z-index: 160; pointer-events: none; overflow: hidden; }
+.snowball-charge > span { display: block; height: 100%; width: 0; border-radius: 3px;
+  background: linear-gradient(90deg, #bfe3ff, #ffffff, #ffd1f0); }
+.snowball-frost { position: fixed; inset: 0; z-index: 155; pointer-events: none; opacity: 0;
+  transition: opacity 0.9s ease-out;
+  background: radial-gradient(ellipse at center, rgba(255,255,255,0) 52%, rgba(210,235,255,0.55) 78%, rgba(255,255,255,0.92) 100%); }
+.snowball-frost.sb-on { opacity: 1; transition: opacity 0.06s; }
+.snowball-toast { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(0.9); z-index: 161;
+  pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s;
+  font: 800 28px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 8px rgba(255, 80, 170, 0.7); }
+.snowball-toast.sb-on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.snowball-tags { position: fixed; inset: 0; pointer-events: none; z-index: 150; overflow: hidden; }
+.snowball-tag { position: absolute; left: 0; top: 0; white-space: nowrap; font: 600 12px/1.2 system-ui, sans-serif;
+  color: #fff; padding: 2px 7px; border-radius: 9px; text-shadow: 0 1px 2px rgba(0,0,0,0.45);
+  background: color-mix(in srgb, var(--tag-color, #ff69b4) 70%, transparent); }
+
+#snowball-entry { margin: 10px auto 0; text-align: center; }
+#snowball-entry .sb-panel { position: fixed; top: 8vh; left: 50%; transform: translateX(-50%); z-index: 400;
+  width: min(420px, 94vw); box-sizing: border-box; padding: 16px 18px; border-radius: 16px; text-align: left;
+  background: linear-gradient(160deg, #eef6ff, #ffe4f2); color: #2b2350; box-shadow: 0 12px 40px rgba(30, 30, 90, 0.28); }
+#snowball-entry .sb-panel h2 { margin: 0 0 4px; font-size: 1.05rem; }
+#snowball-entry .sb-panel p { margin: 4px 0 10px; font-size: 0.8rem; opacity: 0.85; }
+#snowball-entry .sb-row { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+#snowball-entry label { font-size: 0.78rem; font-weight: 600; min-width: 4.5em; }
+#snowball-entry input, #snowball-entry select { font: inherit; font-size: 0.9rem; padding: 5px 8px; border-radius: 8px;
+  border: 1px solid #c9b8ef; background: #fff; color: #2b2350; }
+#snowball-entry input[name="room"] { text-transform: uppercase; letter-spacing: 0.15em; width: 8em; }
+#snowball-entry .sb-status { min-height: 1.2em; font-size: 0.8rem; margin: 6px 0 0; }
+#snowball-entry button:focus-visible, #snowball-entry input:focus-visible, #snowball-entry select:focus-visible {
+  outline: 3px solid #ff69b4; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .snowball-frost, .snowball-toast { transition: none; }
+}
+`;
+
+let _installed = false;
+
+export function installSnowballStyles(): void {
+    if (_installed || typeof document === 'undefined') return;
+    _installed = true;
+    const style = document.createElement('style');
+    style.id = 'snowball-style';
+    style.textContent = CSS;
+    document.head.appendChild(style);
+}
