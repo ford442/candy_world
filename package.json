@@ -62,6 +62,7 @@
         "test:sky-islands": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/sky-islands-traversal.test.mjs",
         "test:presence": "tsx tests/presence-protocol.test.mjs",
         "test:snowball": "tsx tests/snowball-transport.test.ts && tsx tests/snowball-mode.test.ts",
+        "test:snowball-e2e": "tsx tests/snowball-relay-e2e.test.ts",
         "test:ui-kit": "tsx tests/ui-kit.test.ts",
         "test:behaviors": "tsx tests/behaviors.test.ts",
         "test:budgets": "tsx tests/systems-budget.test.ts",

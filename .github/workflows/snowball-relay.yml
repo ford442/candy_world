@@ -1,6 +1,7 @@
 # Snowball relay (snowball-relay/ -> storage.noahcohn.com): run its own tests on
-# PRs that touch it. It is a separate Node service outside the pnpm workspace, so
-# the PR gate (node-protocol-tests.yml) never installs its `ws` dependency.
+# PRs that touch it, and the client <-> relay end-to-end test on PRs that touch
+# either side. The relay is a separate Node service outside the pnpm workspace,
+# so the PR gate (node-protocol-tests.yml) never installs its `ws` dependency.
 # Node 22 matches the box. See docs/CI_CONTRACT.md.
 name: Snowball relay
 
@@ -12,6 +13,11 @@ on:
         branches: [main]
         paths:
             - 'snowball-relay/**'
+            - 'src/systems/net/snowball-protocol.ts'
+            - 'src/systems/net/room-transport.ts'
+            - 'src/systems/net/ws-transport.ts'
+            - 'src/systems/snowball/**'
+            - 'tests/snowball-relay-e2e.test.ts'
             - '.github/workflows/snowball-relay.yml'
     workflow_dispatch:
 
@@ -34,3 +40,31 @@ jobs:
 
             - name: Relay tests
               run: npm test
+
+    client-e2e:
+        # The real relay on loopback with 8 real clients (WsRoomTransport +
+        # SnowballCore): sync, identical scores, no double counts, reconnect
+        # after the relay is killed (#2209 acceptance).
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: pnpm/action-setup@v6
+              with:
+                  version: 9
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: pnpm
+
+            - name: Install root deps
+              run: pnpm install --frozen-lockfile
+
+            - name: Install relay deps
+              working-directory: snowball-relay
+              run: npm ci
+
+            - name: Client <-> relay end to end
+              run: pnpm run test:snowball-e2e

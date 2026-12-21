@@ -129,6 +129,9 @@ export class SnowballCore {
                 this.you = m.you;
                 this.room = m.room;
                 this._throwId = 0;
+                // A rejoin can hand us an index a remote player held before: start clean.
+                this.players.clear();
+                this.self = null;
                 this._setRoster(m.players, m.state, m.endsAt);
                 this._clearBalls();
             }),
@@ -388,7 +391,9 @@ export class SnowballCore {
             seen.add(p.i);
             this._upsert(p);
         }
-        for (const idx of [...this.players.keys()]) if (!seen.has(idx)) this.players.delete(idx);
+        for (const idx of [...this.players.keys()]) {
+            if (idx === this.you || !seen.has(idx)) this.players.delete(idx);
+        }
         if (!seen.has(this.you)) this.self = null;
     }
 
