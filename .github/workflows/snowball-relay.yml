@@ -1,0 +1,36 @@
+# Snowball relay (snowball-relay/ -> storage.noahcohn.com): run its own tests on
+# PRs that touch it. It is a separate Node service outside the pnpm workspace, so
+# the PR gate (node-protocol-tests.yml) never installs its `ws` dependency.
+# Node 22 matches the box. See docs/CI_CONTRACT.md.
+name: Snowball relay
+
+permissions:
+    contents: read
+
+on:
+    pull_request:
+        branches: [main]
+        paths:
+            - 'snowball-relay/**'
+            - '.github/workflows/snowball-relay.yml'
+    workflow_dispatch:
+
+jobs:
+    relay-tests:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        defaults:
+            run:
+                working-directory: snowball-relay
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+
+            - name: Install relay deps
+              run: npm ci
+
+            - name: Relay tests
+              run: npm test
