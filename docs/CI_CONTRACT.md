@@ -204,12 +204,22 @@ The relay behind `wss://storage.noahcohn.com/snow` (#2209) is a separate Node
 service outside the pnpm workspace, so no other workflow installs its `ws`
 dependency. **`Snowball relay`** (`.github/workflows/snowball-relay.yml`) runs
 `npm ci` and `npm test` inside `snowball-relay/` on Node 22, the version on the
-box, for PRs touching `snowball-relay/` or the workflow. Path-filtered, so it is
-not a required check.
+box, for PRs touching `snowball-relay/` or the workflow. Its second job,
+`client-e2e`, installs both the root and the relay dependencies and runs
+`npm run test:snowball-e2e` (`tests/snowball-relay-e2e.test.ts`): the relay on
+loopback with 8 clients built from the real `WsRoomTransport` and `SnowballCore`,
+checking pose fan-out, throw delivery, identical scoreboards, ignored duplicate
+hits, and reconnecting after the relay is killed. It also runs for PRs touching
+the client's snowball files. Path-filtered, so neither job is a required check.
+Without the relay's `ws` installed the e2e test skips with exit 0.
 
 Proven red: run against the relay as first committed in #2216 (the first commit
 of #2217), the tests added with this workflow failed with "a new round starts
 with zeroed scores".
+
+Proven red for `client-e2e`: before the fix that shipped with it, a client that
+rejoined under an index a remote player had held listed itself twice, and the
+test failed at "room rebuilt" after the relay restart.
 
 ## Baselines only go down
 

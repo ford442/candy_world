@@ -434,6 +434,26 @@ test('a rejoin after reconnect resets the throw counter and roster', () => {
     assert.equal(tr.throws.at(-1)!.id, 1);
 });
 
+test('a rejoin that takes over a former remote index never lists me twice', () => {
+    const { tr, core } = setup(0);
+    // Before the drop, player 2 was someone else; after it, the relay hands index 2 to me.
+    tr.emit('welcome', {
+        t: 'welcome',
+        you: 2,
+        room: 'XMAS',
+        now: tr.nowMs,
+        state: 'round',
+        endsAt: tr.nowMs + 50_000,
+        players: [P(0, 'B'), P(1, 'C'), P(2, 'A')],
+    });
+    assert.deepEqual([...core.players.keys()].sort(), [0, 1]);
+    assert.deepEqual(
+        core.scoreboard().map((p) => p.i),
+        [0, 1, 2]
+    );
+    assert.equal(core.self?.name, 'A');
+});
+
 test('player colours are stable per index', () => {
     assert.equal(playerColor(0), playerColor(12));
     assert.notEqual(playerColor(0), playerColor(1));
