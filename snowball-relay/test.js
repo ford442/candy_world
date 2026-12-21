@@ -25,11 +25,16 @@ console.log('ok origin rejected');
 // 2. join, welcome, auto-start at 2 players
 const a = client('a'), b = client('b'), c = client('c');
 await Promise.all([a.open, b.open, c.open]);
-a.send({ t: 'join', room: 'xmas', name: 'A' });
+a.send({ t: 'join', room: 'xmas', name: 'A', color: 0xff69b4 });
 const wa = await a.wait(m => m.t === 'welcome');
-b.send({ t: 'join', room: 'xmas', name: 'B' });
+b.send({ t: 'join', room: 'xmas', name: 'B', color: '#fff' });
 const wb = await b.wait(m => m.t === 'welcome');
 assert.notEqual(wa.you, wb.you);
+// join colour: a valid 0xRRGGBB rides on every player row; anything else is left out
+assert.equal(wa.players.find(p => p.i === wa.you).color, 0xff69b4);
+assert.equal(wb.players.find(p => p.i === wa.you).color, 0xff69b4);
+assert.ok(!('color' in wb.players.find(p => p.i === wb.you)));
+assert.ok(!('color' in (await a.wait(m => m.t === 'joined')).player));
 await a.wait(m => m.t === 'state' && m.state === 'round');
 console.log('ok join + round start');
 

@@ -91,8 +91,14 @@ export function createRelay(opts = {}) {
         const s = JSON.stringify(obj);
         for (const [i, p] of room.players) if (i !== exceptIdx && p.ws.readyState === 1) p.ws.send(s);
     }
-    const publicPlayers = (room) =>
-        [...room.players].map(([i, p]) => ({ i, name: p.name, emoji: p.emoji, score: p.score, hits: p.hitsTaken }));
+    // Optional join colour (0xRRGGBB). Left out of the row when the client sent none.
+    const rgb = (v) => (Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : null);
+    const publicPlayer = (i, p) => {
+        const row = { i, name: p.name, emoji: p.emoji, score: p.score, hits: p.hitsTaken };
+        if (p.color !== null) row.color = p.color;
+        return row;
+    };
+    const publicPlayers = (room) => [...room.players].map(([i, p]) => publicPlayer(i, p));
 
     function setState(room, state, ms) {
         clearTimeout(room.timer);
@@ -173,13 +179,14 @@ export function createRelay(opts = {}) {
                     ws, idx,
                     name: str(m.name, 'Explorer', 16),
                     emoji: str(m.emoji, '⛄', 4),
+                    color: rgb(m.color),
                     score: 0, hitsTaken: 0, buckets: {},
                 };
                 room.players.set(idx, player);
                 me = { room, idx };
                 clearTimeout(joinTimer);
                 send(ws, { t: 'welcome', you: idx, room: code, now: Date.now(), state: room.state, endsAt: room.endsAt, players: publicPlayers(room) });
-                broadcast(room, { t: 'joined', player: { i: idx, name: player.name, emoji: player.emoji, score: 0, hits: 0 } }, idx);
+                broadcast(room, { t: 'joined', player: publicPlayer(idx, player) }, idx);
                 if (room.state === 'lobby') maybeStart(room);
                 return;
             }

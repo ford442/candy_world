@@ -26,6 +26,7 @@ import {
     decodePoseOut,
     encodePose,
     normalizeRoomCode,
+    normalizeSnowColor,
     parseServerMessage,
     reconnectDelayMs,
     seqNewer,
@@ -119,7 +120,7 @@ export class WsRoomTransport implements RoomTransport {
     private _state: RoomConnectionState = 'idle';
     private _you = -1;
     private _room = '';
-    private _join: { room: string; name: string; emoji: string } | null = null;
+    private _join: { room: string; name: string; emoji: string; color?: number } | null = null;
     private _attempt = 0;
     private _failedConnects = 0;
     private _reconnectTimer: unknown = null;
@@ -179,7 +180,7 @@ export class WsRoomTransport implements RoomTransport {
         return this._now() + this._clock.offset;
     }
 
-    join(room: string, name: string, emoji: string): void {
+    join(room: string, name: string, emoji: string, color?: number): void {
         if (this._ended) return;
         const code = normalizeRoomCode(room);
         if (!code) {
@@ -192,6 +193,8 @@ export class WsRoomTransport implements RoomTransport {
             name: String(name ?? '').slice(0, SNOW_LIMITS.nameLength) || 'Explorer',
             emoji: String(emoji ?? '') || '⛄',
         };
+        const c = normalizeSnowColor(color);
+        if (c !== undefined) this._join.color = c;
         // The relay ignores a second join on one socket, so a new room needs a new socket.
         if (this._ws && changed && this._you >= 0) this._dropSocket();
         if (!this._ws && this._reconnectTimer === null) this._connect();

@@ -65,6 +65,17 @@ export interface SnowPlayer {
     score: number;
     /** Times this player was hit this round. */
     hits: number;
+    /**
+     * Candy colour picked in the join panel (0xRRGGBB). Absent when the player
+     * picked none, or on a relay older than the `color` join field: then the
+     * colour comes from the relay index.
+     */
+    color?: number;
+}
+
+/** A join colour as the relay accepts it: an integer 0..0xFFFFFF, else undefined. */
+export function normalizeSnowColor(v: unknown): number | undefined {
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? v : undefined;
 }
 
 export type SnowVec3 = [number, number, number];
@@ -232,7 +243,8 @@ function isPlayer(v: unknown): v is SnowPlayer {
         typeof p.name === 'string' &&
         typeof p.emoji === 'string' &&
         isNum(p.score) &&
-        isNum(p.hits)
+        isNum(p.hits) &&
+        (p.color === undefined || normalizeSnowColor(p.color) !== undefined)
     );
 }
 const isPlayers = (v: unknown): v is SnowPlayer[] => Array.isArray(v) && v.every(isPlayer);

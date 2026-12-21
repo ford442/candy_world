@@ -29,6 +29,8 @@ export interface SnowballJoin {
     room: string;
     name: string;
     emoji: string;
+    /** Candy colour for the scarf, hat and snowballs (0xRRGGBB); the relay index picks one if absent. */
+    color?: number;
 }
 
 export class SnowballSession {
@@ -62,9 +64,14 @@ export class SnowballSession {
                 this._unreachable = false;
                 this._notify();
             }),
-            this.transport.on('status', () => this._notify())
+            this.transport.on('status', () => this._notify()),
+            // Roster changes, for the panel's player list.
+            this.transport.on('joined', () => this._notify()),
+            this.transport.on('left', () => this._notify()),
+            this.transport.on('state', () => this._notify()),
+            this.transport.on('score', () => this._notify())
         );
-        this.transport.join(join.room, join.name, join.emoji);
+        this.transport.join(join.room, join.name, join.emoji, join.color);
     }
 
     /** Start panel subscribes here for status text. */

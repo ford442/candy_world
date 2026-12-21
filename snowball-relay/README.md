@@ -53,6 +53,11 @@ sudo systemctl restart snowball-relay
 curl -s https://storage.noahcohn.com/health-snow
 ```
 
+## Join
+
+`{ t: 'join', room, name, emoji, color? }`. `color` is optional: an integer 0..0xFFFFFF, echoed on that player's
+row in `welcome`, `joined`, `state` and `score`. Anything else is dropped and the row has no `color`.
+
 ## Limits
 
 12 players per room, 50 rooms, `maxPayload` 512 B. Per player: pose 30/s, throw 4/s, hit 10/s. 120 s round,

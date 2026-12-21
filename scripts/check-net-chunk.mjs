@@ -52,6 +52,8 @@ const problems = [];
 for (const file of seen) {
     const rel = path.relative(dist, file);
     if (/(^|\/)net-[^/]*\.js$/.test(rel)) problems.push(`${rel} is the net chunk`);
+    // Snowball fight mode (#2209) loads from its menu button or a `?snow=` link only.
+    if (/(^|\/)snowball-[^/]*\.js$/.test(rel)) problems.push(`${rel} is the snowball chunk`);
     const code = fs.readFileSync(file, 'utf8');
     const marker = SUPABASE_MARKERS.find((m) => code.includes(m));
     if (marker) problems.push(`${rel} contains supabase-js ("${marker}")`);
@@ -61,6 +63,12 @@ const netChunks = fs.readdirSync(path.join(dist, 'chunks')).filter((f) => /^net-
 if (netChunks.length === 0)
     problems.push('no net chunk was built (is the manualChunks rule gone?)');
 
+const snowChunks = fs
+    .readdirSync(path.join(dist, 'chunks'))
+    .filter((f) => /^snowball-.*\.js$/.test(f));
+if (snowChunks.length === 0)
+    problems.push('no snowball chunk was built (is the manualChunks rule gone?)');
+
 if (problems.length > 0) {
     console.error(
         `❌ [${TAG}] Single-player boot reaches networking code:\n   ${problems.join('\n   ')}`
@@ -68,5 +76,5 @@ if (problems.length > 0) {
     process.exit(1);
 }
 console.log(
-    `✅ [${TAG}] ${seen.size} boot modules; none is ${netChunks.join(', ')} or contains supabase-js.`
+    `✅ [${TAG}] ${seen.size} boot modules; none is ${[...netChunks, ...snowChunks].join(', ')} or contains supabase-js.`
 );

@@ -51,6 +51,18 @@ const CSS = `
 #snowball-entry .sb-status { min-height: 1.2em; font-size: 0.8rem; margin: 6px 0 0; }
 #snowball-entry button:focus-visible, #snowball-entry input:focus-visible, #snowball-entry select:focus-visible {
   outline: 3px solid #ff69b4; outline-offset: 2px; }
+#snowball-entry .sb-colors { gap: 4px; }
+#snowball-entry .sb-colors input[type="radio"] { appearance: none; -webkit-appearance: none; width: 20px; height: 20px;
+  padding: 0; margin: 0; border-radius: 50%; border: 2px solid #fff; background: var(--sb-color);
+  box-shadow: 0 0 0 1px #c9b8ef; cursor: pointer; }
+#snowball-entry .sb-colors input[type="radio"]:checked { box-shadow: 0 0 0 3px #2b2350; transform: scale(1.12); }
+#snowball-entry .sb-roster h3 { margin: 10px 0 4px; font-size: 0.8rem; }
+#snowball-entry .sb-roster .sb-board { list-style: none; margin: 0; padding: 6px 10px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.65); font-size: 0.85rem; max-height: 30vh; overflow-y: auto; }
+#snowball-entry .sb-roster .sb-board li { display: flex; gap: 8px; justify-content: space-between; padding: 1px 0; }
+#snowball-entry .sb-roster .sb-board li.sb-me { font-weight: 800; }
+#snowball-entry .sb-roster .sb-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  margin-right: 6px; background: var(--sb-color, #fff); box-shadow: 0 0 0 1px rgba(43, 35, 80, 0.35); }
 @media (prefers-reduced-motion: reduce) {
   .snowball-frost, .snowball-toast { transition: none; }
 }
