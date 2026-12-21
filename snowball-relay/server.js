@@ -20,6 +20,9 @@ export function createRelay(opts = {}) {
         ],
         maxRoomSize: opts.maxRoomSize ?? 12,
         maxRooms: opts.maxRooms ?? 50,
+        // Open sockets of any kind, joined or not. Default: every seat in every room.
+        maxClients: opts.maxClients ?? (opts.maxRooms ?? 50) * (opts.maxRoomSize ?? 12),
+        joinTimeoutMs: opts.joinTimeoutMs ?? 15_000, // close sockets that never join
         roundMs: opts.roundMs ?? 120_000,
         scoreboardMs: opts.scoreboardMs ?? 10_000,
         minPlayers: opts.minPlayers ?? 2,
@@ -43,10 +46,15 @@ export function createRelay(opts = {}) {
     const wss = new WebSocketServer({ noServer: true, maxPayload: 512, perMessageDeflate: false });
 
     server.on('upgrade', (req, socket, head) => {
-        const url = new URL(req.url, 'http://x');
+        let pathname = null;
+        try { pathname = new URL(req.url, 'http://x').pathname; } catch { pathname = null; }
         const origin = req.headers.origin;
-        if (url.pathname !== cfg.path || !origin || !cfg.allowedOrigins.includes(origin)) {
+        if (pathname !== cfg.path || !origin || !cfg.allowedOrigins.includes(origin)) {
             socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+            return socket.destroy();
+        }
+        if (wss.clients.size >= cfg.maxClients) {
+            socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
             return socket.destroy();
         }
         wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
@@ -64,6 +72,20 @@ export function createRelay(opts = {}) {
         };
     }
 
+    // Message fields come from untrusted JSON: never coerce anything but strings and numbers.
+    const str = (v, def, max) => (typeof v === 'string' ? v.slice(0, max) : def);
+    const int = (v) => (typeof v === 'number' && Number.isFinite(v) ? v | 0 : null);
+    function freeIndex(room) {
+        for (let n = 0; n < 250; n++) {
+            const idx = (room.nextIdx + n) % 250;
+            if (!room.players.has(idx)) {
+                room.nextIdx = idx + 1;
+                return idx;
+            }
+        }
+        return -1;
+    }
+
     const send = (ws, obj) => ws.readyState === 1 && ws.send(JSON.stringify(obj));
     function broadcast(room, obj, exceptIdx = -1) {
         const s = JSON.stringify(obj);
@@ -76,10 +98,13 @@ export function createRelay(opts = {}) {
         clearTimeout(room.timer);
         room.state = state;
         room.endsAt = ms ? Date.now() + ms : 0;
-        broadcast(room, { t: 'state', state, endsAt: room.endsAt, now: Date.now(), players: publicPlayers(room) });
         if (state === 'round') {
+            // Reset before the broadcast so every client starts the round at 0, as a late joiner does.
             for (const p of room.players.values()) { p.score = 0; p.hitsTaken = 0; }
             room.throws.clear();
+        }
+        broadcast(room, { t: 'state', state, endsAt: room.endsAt, now: Date.now(), players: publicPlayers(room) });
+        if (state === 'round') {
             room.timer = setTimeout(() => setState(room, 'scoreboard', cfg.scoreboardMs), ms);
         } else if (state === 'scoreboard') {
             room.timer = setTimeout(() => maybeStart(room), ms);
@@ -103,12 +128,22 @@ export function createRelay(opts = {}) {
         ws.on('error', () => {});
         /** @type {{room:any, idx:number}|null} */
         let me = null;
+        const joinTimer = setTimeout(() => { if (!me) ws.close(4000, 'join timeout'); }, cfg.joinTimeoutMs);
+        joinTimer.unref?.();
 
         ws.on('message', (data, isBinary) => {
+            try {
+                onMessage(data, isBinary);
+            } catch (err) {
+                cfg.log('snowball relay: dropped bad message', err);
+            }
+        });
+
+        function onMessage(data, isBinary) {
             if (isBinary) {
                 if (!me || data.length !== POSE_IN_LEN || data[0] !== POSE_IN) return;
                 const p = me.room.players.get(me.idx);
-                if (!allow(p, 'pose')) return;
+                if (!p || !allow(p, 'pose')) return;
                 const out = Buffer.allocUnsafe(POSE_IN_LEN + 1);
                 out[0] = POSE_OUT;
                 out[1] = me.idx;
@@ -122,7 +157,8 @@ export function createRelay(opts = {}) {
 
             if (m.t === 'join') {
                 if (me) return;
-                const code = String(m.room ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+                const rawRoom = typeof m.room === 'number' ? String(m.room) : str(m.room, '', 64);
+                const code = rawRoom.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
                 if (!code) return send(ws, { t: 'error', reason: 'bad_room' });
                 let room = rooms.get(code);
                 if (!room) {
@@ -131,15 +167,17 @@ export function createRelay(opts = {}) {
                     rooms.set(code, room);
                 }
                 if (room.players.size >= cfg.maxRoomSize) return send(ws, { t: 'error', reason: 'room_full' });
-                const idx = room.nextIdx++ % 250;
+                const idx = freeIndex(room);
+                if (idx < 0) return send(ws, { t: 'error', reason: 'room_full' });
                 const player = {
                     ws, idx,
-                    name: String(m.name ?? 'Explorer').slice(0, 16),
-                    emoji: String(m.emoji ?? '⛄').slice(0, 4),
+                    name: str(m.name, 'Explorer', 16),
+                    emoji: str(m.emoji, '⛄', 4),
                     score: 0, hitsTaken: 0, buckets: {},
                 };
                 room.players.set(idx, player);
                 me = { room, idx };
+                clearTimeout(joinTimer);
                 send(ws, { t: 'welcome', you: idx, room: code, now: Date.now(), state: room.state, endsAt: room.endsAt, players: publicPlayers(room) });
                 broadcast(room, { t: 'joined', player: { i: idx, name: player.name, emoji: player.emoji, score: 0, hits: 0 } }, idx);
                 if (room.state === 'lobby') maybeStart(room);
@@ -148,27 +186,29 @@ export function createRelay(opts = {}) {
             if (!me) return;
             const { room, idx } = me;
             const p = room.players.get(idx);
+            if (!p) return;
 
-            if (m.t === 'ping') return send(ws, { t: 'pong', c: m.c, now: Date.now() });
+            if (m.t === 'ping') return send(ws, { t: 'pong', c: typeof m.c === 'number' ? m.c : 0, now: Date.now() });
 
             if (m.t === 'throw') {
                 if (room.state !== 'round' || !allow(p, 'throw')) return;
-                const id = m.id | 0;
+                const id = int(m.id);
+                if (id === null) return;
                 const ok = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
                 if (!ok(m.o) || !ok(m.d)) return;
                 const key = `${idx}:${id}`;
                 if (room.throws.has(key)) return;
                 const ts = Date.now();
                 room.throws.set(key, { ts, victims: new Set() });
-                broadcast(room, { t: 'throw', from: idx, id, o: m.o, d: m.d, c: +m.c || 0, ts }, idx);
+                broadcast(room, { t: 'throw', from: idx, id, o: m.o, d: m.d, c: typeof m.c === 'number' && Number.isFinite(m.c) ? m.c : 0, ts }, idx);
                 return;
             }
 
             if (m.t === 'hit') {
                 // Sent by the VICTIM (sender = idx). thrower = m.by, throw id = m.id
                 if (room.state !== 'round' || !allow(p, 'hit')) return;
-                const by = m.by | 0, id = m.id | 0;
-                if (by === idx || !room.players.has(by)) return;
+                const by = int(m.by), id = int(m.id);
+                if (by === null || id === null || by === idx || !room.players.has(by)) return;
                 const th = room.throws.get(`${by}:${id}`);
                 if (!th || Date.now() - th.ts > cfg.throwTtlMs || th.victims.has(idx)) return;
                 th.victims.add(idx);
@@ -178,9 +218,10 @@ export function createRelay(opts = {}) {
                 broadcast(room, { t: 'score', by, victim: idx, id, scores: publicPlayers(room) });
                 return;
             }
-        });
+        }
 
         ws.on('close', () => {
+            clearTimeout(joinTimer);
             if (!me) return;
             const { room, idx } = me;
             room.players.delete(idx);
