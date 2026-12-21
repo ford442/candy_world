@@ -198,6 +198,18 @@ DSP flag rule in `verify:emcc:manifest` was flipped once (`-O3`, `-pthread`,
 `ALLOW_MEMORY_GROWTH=1`, a `STACK_SIZE` that disagrees with `AGENTS.md`) and
 failed with its own message.
 
+## Snowball relay: `snowball-relay/` (`snowball-relay.yml`)
+
+The relay behind `wss://storage.noahcohn.com/snow` (#2209) is a separate Node
+service outside the pnpm workspace, so no other workflow installs its `ws`
+dependency. **`Snowball relay`** (`.github/workflows/snowball-relay.yml`) runs
+`npm ci` and `npm test` inside `snowball-relay/` on Node 22, the version on the
+box, for PRs touching `snowball-relay/` or the workflow. Path-filtered, so it is
+not a required check.
+
+Proven red: the hardening tests added with this workflow fail against the relay
+as first committed in #2216, where a malformed upgrade target ends the process.
+
 ## Baselines only go down
 
 Added 2026-10-14. `scripts/check-baseline-direction.mjs` (`npm run
