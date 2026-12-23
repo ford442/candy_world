@@ -453,6 +453,34 @@ test('the ping interval stops with its socket', () => {
     assert.equal(h.t.state, 'closed');
 });
 
+test('a link that goes silent without a close reconnects', () => {
+    const h = harness();
+    h.t.join('xmas', 'A', '⛄');
+    const s = h.sockets[0];
+    s.open();
+    h.welcome(s, 1);
+    // answered pings keep the link up
+    for (let i = 0; i < 10; i++) {
+        h.timers.advance(5_000);
+        s.deliver({ t: 'pong', c: 1_000_000 + h.timers.t, now: 2_000_000 + h.timers.t });
+    }
+    assert.equal(h.t.state, 'open');
+    // then nothing arrives, and the browser never fires close
+    h.timers.advance(15_000);
+    assert.equal(h.t.state, 'open');
+    h.timers.advance(5_000);
+    assert.equal(h.t.state, 'reconnecting');
+    assert.ok(s.closedByClient);
+    h.timers.advance(500);
+    h.sockets[1].open();
+    h.welcome(h.sockets[1], 2);
+    assert.equal(h.t.state, 'open');
+    assert.equal(h.t.room, 'XMAS');
+    // the new socket starts with a clean count
+    h.timers.advance(10_000);
+    assert.equal(h.t.state, 'open');
+});
+
 test('never connecting raises a non-fatal unreachable error once', () => {
     const h = harness();
     h.t.join('xmas', 'A', '⛄');

@@ -71,6 +71,12 @@ export interface WsTransportOptions {
 }
 
 const OPEN = 1;
+/**
+ * Pings in a row with nothing heard back before the link counts as dead. A lost
+ * network often never fires `close`. Counted in ticks, not elapsed time, so a
+ * throttled background tab is not mistaken for a dead link.
+ */
+const MAX_SILENT_PINGS = 3;
 /** Client-side caps stay under the relay's per-second buckets despite jitter. */
 const POSE_MIN_INTERVAL_MS = 1000 / 25;
 const THROWS_PER_SECOND = SNOW_LIMITS.throwPerSecond - 1;
@@ -125,6 +131,8 @@ export class WsRoomTransport implements RoomTransport {
     private _failedConnects = 0;
     private _reconnectTimer: unknown = null;
     private _pingTimer: unknown = null;
+    /** Pings sent since the last frame from the relay. */
+    private _silentPings = 0;
     private _ended = false;
 
     private _poseSeq = 0;
@@ -260,6 +268,7 @@ export class WsRoomTransport implements RoomTransport {
         }
         ws.binaryType = 'arraybuffer';
         this._ws = ws;
+        this._silentPings = 0;
         ws.onopen = () => {
             if (ws !== this._ws || !this._join) return;
             this._sendJson({ t: 'join', ...this._join });
@@ -267,7 +276,9 @@ export class WsRoomTransport implements RoomTransport {
             this._pingTimer = this._timers.setInterval(() => this._ping(), this._pingMs);
         };
         ws.onmessage = (ev) => {
-            if (ws === this._ws) this._onMessage(ev.data);
+            if (ws !== this._ws) return;
+            this._silentPings = 0;
+            this._onMessage(ev.data);
         };
         ws.onerror = () => {
             /* close follows; handled there */
@@ -280,7 +291,14 @@ export class WsRoomTransport implements RoomTransport {
     }
 
     private _ping(): void {
-        if (this._ws?.readyState === OPEN) this._sendJson({ t: 'ping', c: this._now() });
+        if (this._silentPings >= MAX_SILENT_PINGS) {
+            this._abandonSocket();
+            this._scheduleReconnect();
+            return;
+        }
+        if (this._ws?.readyState !== OPEN) return;
+        this._silentPings++;
+        this._sendJson({ t: 'ping', c: this._now() });
     }
 
     private _onMessage(data: unknown): void {
@@ -379,9 +397,14 @@ export class WsRoomTransport implements RoomTransport {
     }
 
     private _dropSocket(): void {
+        this._abandonSocket();
+        this._you = -1;
+    }
+
+    /** Detach and close the socket without waiting for its close handshake. */
+    private _abandonSocket(): void {
         const ws = this._ws;
         this._detach();
-        this._you = -1;
         try {
             ws?.close(1000, 'leave');
         } catch {
