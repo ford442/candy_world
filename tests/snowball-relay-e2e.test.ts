@@ -6,7 +6,8 @@
  * Checks: 8 players in one room see each other's poses; throws reach every
  * client and stay well under the 150 ms budget on loopback; a scored hit
  * lands identically on all 8 scoreboards; a repeated hit never double-counts;
- * after a free-for-all every scoreboard matches; killing the relay shows
+ * after a free-for-all every scoreboard matches; when a round ends the final
+ * scores are identical, frozen, and reset by the next round; killing the relay shows
  * `reconnecting` and every client rejoins the room without a reload.
  *
  * Needs the relay's own dependency: `cd snowball-relay && npm ci`. Skips
@@ -265,6 +266,49 @@ try {
     );
     assert.ok(allSame());
     ok('a hit after the reconnect scores identically everywhere');
+
+    // ── 8. a whole round: play to the end, freeze, then start the next at 0 ───
+    await relay.close();
+    relay = createRelay({ port, roundMs: 2_500, scoreboardMs: 1_500, log: () => {} });
+    // The first round starts at the second join, so watch one that has everyone in it.
+    const finals = new Map<Client, string>();
+    let playing = false;
+    for (const c of clients) {
+        c.tr.on('state', (m) => {
+            if (playing && m.state === 'scoreboard' && !finals.has(c))
+                finals.set(c, JSON.stringify(c.core.scoreboard()));
+        });
+    }
+    await relay.listen();
+    const full = () => clients.every((c) => c.core.scoreboard().length === N);
+    await until(() => clients.every((c) => c.tr.state === 'open') && full(), 20_000, 'all back');
+    await until(() => clients.every((c) => c.core.round === 'scoreboard'), 5_000, 'round over');
+    await until(() => clients.every((c) => c.core.round === 'round'), 5_000, 'full round');
+    playing = true;
+    clients.forEach((c, k) => {
+        const a = (k / N) * Math.PI * 2;
+        c.eye = [Math.cos(a) * 3.5, EYE_H, Math.sin(a) * 3.5];
+    });
+    // Keep throwing right through the bell, so hits are in flight when it rings.
+    while (finals.size < N) {
+        for (const c of clients) c.core.throwSnowball(c.eye, [-c.eye[0], -0.9, -c.eye[2]], 0.8);
+        await sleep(20);
+    }
+    const final = finals.get(clients[0])!;
+    assert.equal(new Set(finals.values()).size, 1, 'final scores identical on all 8');
+    assert.ok(
+        (JSON.parse(final) as SnowPlayer[]).some((p) => p.score > 0),
+        'the round had hits'
+    );
+    clients[1].tr.sendHit(clients[0].core.you, 1); // too late to count
+    await sleep(500);
+    assert.ok(
+        boards().every((b) => b === final),
+        'scores are frozen after the bell'
+    );
+    await until(() => clients.every((c) => c.core.round === 'round'), 5_000, 'next round');
+    assert.ok(clients.every((c) => c.core.scoreboard().every((p) => p.score === 0)));
+    ok('a full round ends with identical, frozen scores and the next starts at 0');
 } finally {
     running = false;
     await loop;

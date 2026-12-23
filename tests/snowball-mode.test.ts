@@ -116,6 +116,7 @@ class FakeTransport implements RoomTransport {
     throws: SnowThrowPayload[] = [];
     hits: [number, number][] = [];
     acceptThrows = true;
+    acceptHits = true;
     private _em = new RoomEmitter();
     join() {}
     sendPose() {}
@@ -125,6 +126,7 @@ class FakeTransport implements RoomTransport {
         return true;
     }
     sendHit(by: number, id: number) {
+        if (!this.acceptHits) return false;
         this.hits.push([by, id]);
         return true;
     }
@@ -250,6 +252,44 @@ test('a remote throw at me is reported once, by me', () => {
     // The same throw arriving again (e.g. duplicated) is not respawned while alive,
     // and is reported at most once more only if it hits again: the relay dedupes.
     assert.equal(core.liveCount(), 0);
+});
+
+test('a hit on me splats where the ball met me, even when fast-forwarded', () => {
+    const { tr, core } = setup(0);
+    // 0.25 s of catch-up carries this ball 5 m, from 2 m in front to 3 m behind.
+    tr.emit('throw', {
+        t: 'throw',
+        from: 1,
+        id: 1,
+        o: [0, 1.2, -2],
+        d: [0, 1.75, 20],
+        c: 0,
+        ts: tr.nowMs - 250,
+    });
+    core.update([0, 1.8, 0]);
+    assert.deepEqual(tr.hits, [[1, 1]]);
+    const splats = core.effects.filter((e) => e.kind === 'splat');
+    assert.equal(splats.length, 1);
+    near(splats[0].z, -0.58, 0.05); // capsule radius + ball radius, on the near side
+    near(splats[0].y, 1.2, 0.3);
+});
+
+test('a hit the transport refuses splats but does not claim a hit', () => {
+    const { tr, core } = setup(0);
+    tr.acceptHits = false;
+    tr.emit('throw', {
+        t: 'throw',
+        from: 1,
+        id: 1,
+        o: [0, 1.2, -2],
+        d: [0, 1.75, 20],
+        c: 0,
+        ts: tr.nowMs - 250,
+    });
+    core.update([0, 1.8, 0]);
+    assert.equal(core.liveCount(), 0);
+    assert.ok(core.effects.some((e) => e.kind === 'splat'));
+    assert.ok(!core.effects.some((e) => e.kind === 'hit-me'));
 });
 
 test('my own throw never hits me', () => {

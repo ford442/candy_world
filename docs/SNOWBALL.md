@@ -108,7 +108,8 @@ Rules the client follows:
   is fast-forwarded by its relay age, at most 0.25 s, and its first frame is
   swept from the origin so the catch-up cannot skip a hit.
 - **Hits** are reported only by the victim, only during a round, and never for
-  the victim's own throws. Other clients despawn a ball that touches a remote
+  the victim's own throws. The victim sees a splat at the point of contact, plus
+  frost, shake and a toast if the report was sent. Other clients despawn a ball that touches a remote
   snowman for looks; only the relay's `score` moves the board.
 - **The pool** holds 64 balls and recycles the oldest when full.
 - **The fire button** throws snowballs instead of the rainbow blaster while in a
