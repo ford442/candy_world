@@ -49,6 +49,9 @@ Behavior worth knowing:
 - A dropped link reconnects with jittered backoff (0.5 s doubling to 8 s) and
   rejoins the same room code. The relay assigns a **new player index** on every
   join, and the rejoined player's score starts at 0 until the next round.
+- A link that dies without a `close` event (Wi-Fi loss, sleep) is caught by the
+  same pings: three in a row with nothing heard back, 15 to 20 s, drops the
+  socket and reconnects as above.
 - `bad_room`, `room_full` and `server_full` end the session. Four failed
   connects in a row with no `welcome` raise a non-fatal `unreachable` error
   (offline, relay down, or an origin the relay does not allow) while retries
