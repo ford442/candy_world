@@ -355,6 +355,7 @@ pad's, just before the sample.
 | `touch:hold`  | a touch on the look half held still for 500 ms             |          | radial palette |
 | `ui:pause`    | the overlay's ⏸ button                                     | pause    | (pause)        |
 | `ui:palette`  | the overlay's 🎨 button, shown in build mode only          |          | radial palette |
+| `ui:throw`    | the snowball HUD's ❄️ button, in a snowball room only      | fire     | (fire)         |
 
 None of them is rebindable, like the other analog and on-screen sources.
 

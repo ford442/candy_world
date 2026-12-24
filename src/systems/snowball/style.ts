@@ -26,6 +26,16 @@ const CSS = `
   background: linear-gradient(90deg, #bfe3ff, #ffffff, #ffd1f0); }
 .snowball-charge.sb-full { box-shadow: 0 0 0 2px #fff, 0 0 12px 3px rgba(255, 150, 215, 0.9); }
 .snowball-charge.sb-full > span { background: linear-gradient(90deg, #ff9ed8, #ffd1f0, #ff9ed8); }
+.snowball-hud .sb-hint-touch { display: none; }
+body.touch-input .snowball-hud .sb-hint-mouse { display: none; }
+body.touch-input .snowball-hud .sb-hint-touch { display: inline; }
+.snowball-throw-btn { display: none; position: fixed; z-index: 901; width: 84px; height: 84px; border-radius: 50%;
+  bottom: max(28px, env(safe-area-inset-bottom)); right: max(24px, env(safe-area-inset-right));
+  border: 3px solid rgba(255, 255, 255, 0.85); background: rgba(150, 190, 255, 0.55); color: #fff; font-size: 38px;
+  box-shadow: 0 4px 16px rgba(40, 60, 140, 0.35); touch-action: none; user-select: none; -webkit-user-select: none; }
+.snowball-throw-btn[data-side="left"] { right: auto; left: max(24px, env(safe-area-inset-left)); }
+.snowball-throw-btn.is-down { background: rgba(255, 105, 180, 0.7); transform: scale(0.94); }
+body.touch-input .snowball-throw-btn { display: block; }
 .snowball-frost { position: fixed; inset: 0; z-index: 155; pointer-events: none; opacity: 0;
   transition: opacity 0.9s ease-out;
   background:
