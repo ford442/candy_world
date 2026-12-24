@@ -15,6 +15,7 @@ import {
     PLAYER_CAPSULE,
     SNOWBALL,
     arcPosition,
+    arcVelocity,
     launchVelocity,
     round3,
     sweptHitsPlayer,
@@ -50,6 +51,8 @@ export interface Ball {
     bornMs: number;
     pos: Vec3;
     prev: Vec3;
+    /** Velocity at `pos` (m/s), for the flight stretch and the splat direction. */
+    vel: Vec3;
     color: number;
     /** Charge 0..1, for size and sparkle. */
     charge: number;
@@ -68,16 +71,26 @@ export type SnowEffect =
           x: number;
           y: number;
           z: number;
+          /** Unit direction the snow bursts out: up off the ground, back off a body. */
+          nx: number;
+          ny: number;
+          nz: number;
           color: number;
           big: boolean;
+          /** Burst on the local player, right in front of the camera. */
+          onMe?: boolean;
           /** Relay index of the snowman that was splatted, if a scored hit. */
           victim?: number;
+          /** A scored hit thrown by this client. */
+          mine?: boolean;
       }
-    /** This client was hit. `by` is the thrower's relay index. */
-    | { kind: 'hit-me'; by: number }
+    /** This client was hit. `by` is the thrower's index, (dx, dz) the ball's level heading. */
+    | { kind: 'hit-me'; by: number; dx: number; dz: number }
     /** The relay credited this client with a hit. */
     | { kind: 'scored'; victim: number }
-    | { kind: 'throw'; charge: number };
+    | { kind: 'throw'; id: number; charge: number }
+    /** A remote player's throw arrived. */
+    | { kind: 'remote-throw'; from: number };
 
 export interface SnowballCoreHooks {
     /** Terrain height under (x, z); NaN if unknown (then the ball never lands). */
@@ -140,6 +153,7 @@ export class SnowballCore {
                 bornMs: 0,
                 pos: [0, 0, 0],
                 prev: [0, 0, 0],
+                vel: [0, 0, 0],
                 color: SNOW_WHITE,
                 charge: 0,
             });
@@ -179,9 +193,13 @@ export class SnowballCore {
                         x: v.view.x,
                         y: v.view.y - 0.4,
                         z: v.view.z,
+                        nx: 0,
+                        ny: 1,
+                        nz: 0,
                         color: this.colorOf(m.by),
                         big: true,
                         victim: m.victim,
+                        mine: m.by === this.you,
                     });
                 }
             }),
@@ -209,12 +227,14 @@ export class SnowballCore {
         return rows.sort((a, b) => b.score - a.score || a.hits - b.hits || a.i - b.i);
     }
 
+    /** In a live round and connected: holding the button winds up a throw. */
+    canCharge(): boolean {
+        return this.round === 'round' && this.you >= 0 && this.transport.state === 'open';
+    }
+
     canThrow(): boolean {
         return (
-            this.round === 'round' &&
-            this.you >= 0 &&
-            this.transport.state === 'open' &&
-            this._hooks.now() - this._lastThrowMs >= SNOWBALL.cooldown * 1000
+            this.canCharge() && this._hooks.now() - this._lastThrowMs >= SNOWBALL.cooldown * 1000
         );
     }
 
@@ -238,7 +258,7 @@ export class SnowballCore {
         }
         this._lastThrowMs = this._hooks.now();
         this._spawn(this.you, id, o, d, c, this._lastThrowMs);
-        this.effects.push({ kind: 'throw', charge: c });
+        this.effects.push({ kind: 'throw', id, charge: c });
         return true;
     }
 
@@ -265,19 +285,26 @@ export class SnowballCore {
             b.prev[1] = b.pos[1];
             b.prev[2] = b.pos[2];
             arcPosition(b.o, b.d, age, b.pos);
+            arcVelocity(b.d, age, b.vel);
 
             // The local player: only this client may report its own hits.
             if (b.from !== this.you && sweptHitsPlayer(b.prev, b.pos, eye, eh)) {
                 b.alive = false;
                 contactPoint(b, eye);
-                this._splat(b, false);
+                this._splat(b, true, true);
                 // Only claim a hit that was really reported: a refused one never scores.
                 if (
                     this.round === 'round' &&
                     this.you >= 0 &&
                     this.transport.sendHit(b.from, b.id)
                 ) {
-                    this.effects.push({ kind: 'hit-me', by: b.from });
+                    const h = Math.hypot(b.vel[0], b.vel[2]) || 1;
+                    this.effects.push({
+                        kind: 'hit-me',
+                        by: b.from,
+                        dx: b.vel[0] / h,
+                        dz: b.vel[2] / h,
+                    });
                 }
                 continue;
             }
@@ -296,7 +323,8 @@ export class SnowballCore {
             }
             if (hitRemote) {
                 b.alive = false;
-                this._splat(b, false);
+                contactPoint(b, _eyeV);
+                this._splat(b, true);
                 continue;
             }
 
@@ -333,6 +361,7 @@ export class SnowballCore {
         const lagS = (this.transport.serverNow() - m.ts) / 1000;
         const ageS = Math.max(0, Math.min(SNOWBALL.maxCatchUp, lagS));
         this._spawn(m.from, m.id, m.o, m.d, m.c, this._hooks.now() - ageS * 1000);
+        this.effects.push({ kind: 'remote-throw', from: m.from });
     }
 
     private _spawn(
@@ -362,6 +391,7 @@ export class SnowballCore {
         b.color = this.colorOf(from);
         const age = Math.max(0, (this._hooks.now() - bornMs) / 1000);
         arcPosition(o, d, age, b.pos);
+        arcVelocity(d, age, b.vel);
         // Sweep the catch-up span too, so a fast-forwarded ball can still hit.
         arcPosition(o, d, 0, _from);
         b.prev[0] = _from[0];
@@ -378,14 +408,21 @@ export class SnowballCore {
         return this.balls.find((b) => b.alive && b.from === from && b.id === id);
     }
 
-    private _splat(b: Ball, big: boolean): void {
+    /** Burst where `b` stopped: back along its flight off a body, else up off the ground. */
+    private _splat(b: Ball, onBody: boolean, onMe = false): void {
+        const v = b.vel;
+        const k = onBody ? -1 / (Math.hypot(v[0], v[1], v[2]) || 1) : 0;
         this.effects.push({
             kind: 'splat',
             x: b.pos[0],
             y: b.pos[1],
             z: b.pos[2],
+            nx: v[0] * k,
+            ny: onBody ? v[1] * k : 1,
+            nz: v[2] * k,
             color: b.color,
-            big,
+            big: false,
+            onMe,
         });
     }
 

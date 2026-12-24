@@ -14,13 +14,22 @@
 export type Vec3 = [number, number, number];
 
 export const SNOWBALL = {
-    /** m/s². A little stronger than Earth so arcs read clearly at short range. */
+    /**
+     * m/s². A little stronger than Earth so arcs read clearly at short range.
+     * Not on the wire, so changing it desyncs arcs with players on an older build;
+     * tune speed and loft instead, which travel inside the throw's `d`.
+     */
     gravity: -14,
     /** Launch speed for an untouched click (charge 0) and a full charge. */
     minSpeed: 17,
-    maxSpeed: 30,
-    /** Extra upward launch, as a fraction of speed, so a level aim still arcs. */
-    loft: 0.12,
+    maxSpeed: 32,
+    /**
+     * Extra upward launch, as a fraction of speed, so a level aim still arcs. A
+     * tap lobs; a full charge flies flat and fast. Level aim hits a standing
+     * player out to about 11 m on a tap and 22 m on a full charge.
+     */
+    loftMin: 0.15,
+    loftMax: 0.09,
     /** Seconds before an unexploded ball is dropped. */
     lifetime: 3.5,
     /** Visual and collision radius of a ball (m). */
@@ -50,10 +59,23 @@ export function arcPosition(o: Readonly<Vec3>, d: Readonly<Vec3>, t: number, out
     return out;
 }
 
-/** Charge 0..1 from seconds held. */
+/** Velocity at `t` seconds into the throw, written into `out`. */
+export function arcVelocity(d: Readonly<Vec3>, t: number, out: Vec3): Vec3 {
+    out[0] = d[0];
+    out[1] = d[1] + SNOWBALL.gravity * t;
+    out[2] = d[2];
+    return out;
+}
+
+/**
+ * Charge 0..1 from seconds held. Eased out: half the hold already gives three
+ * quarters of the charge, so a quick wind-up covers normal range and the last
+ * stretch is a choice, not a wait.
+ */
 export function chargeFromHold(heldSeconds: number): number {
     if (!(heldSeconds > 0)) return 0;
-    return Math.min(1, heldSeconds / SNOWBALL.chargeTime);
+    const left = 1 - Math.min(1, heldSeconds / SNOWBALL.chargeTime);
+    return 1 - left * left;
 }
 
 /**
@@ -64,8 +86,9 @@ export function launchVelocity(aim: Readonly<Vec3>, charge: number, out: Vec3): 
     const len = Math.hypot(aim[0], aim[1], aim[2]) || 1;
     const c = Math.max(0, Math.min(1, charge || 0));
     const speed = SNOWBALL.minSpeed + (SNOWBALL.maxSpeed - SNOWBALL.minSpeed) * c;
+    const loft = SNOWBALL.loftMin + (SNOWBALL.loftMax - SNOWBALL.loftMin) * c;
     out[0] = round3((aim[0] / len) * speed);
-    out[1] = round3((aim[1] / len) * speed + speed * SNOWBALL.loft);
+    out[1] = round3((aim[1] / len) * speed + speed * loft);
     out[2] = round3((aim[2] / len) * speed);
     return out;
 }

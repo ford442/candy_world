@@ -17,11 +17,14 @@ import { SNOW_LIMITS } from '../net/snowball-protocol.ts';
 import { colorOfPlayer, type RemoteSnowman } from './core.ts';
 
 const MAX = SNOW_LIMITS.maxRoomSize;
+const LUNGE_TIME = 0.32;
 const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3(1, 1, 1);
 const _yAxis = new THREE.Vector3(0, 1, 0);
+const _xAxis = new THREE.Vector3(1, 0, 0);
+const _lean = new THREE.Quaternion();
 const _c = new THREE.Color();
 const _hide = new THREE.Matrix4().makeScale(0, 0, 0);
 const _tag = new THREE.Vector3();
@@ -100,6 +103,8 @@ export class SnowmanAvatars {
     private readonly _tagTint: number[] = [];
     /** Hit wobble per relay index: seconds left. */
     private readonly _wobble = new Map<number, number>();
+    /** Throw lunge per relay index: seconds left. */
+    private readonly _lunge = new Map<number, number>();
 
     constructor(
         private readonly _parent: THREE.Object3D,
@@ -151,6 +156,11 @@ export class SnowmanAvatars {
         this._wobble.set(idx, 0.45);
     }
 
+    /** Lean into a throw, so you can see who it came from. */
+    lunge(idx: number): void {
+        this._lunge.set(idx, LUNGE_TIME);
+    }
+
     sync(
         players: ReadonlyMap<number, RemoteSnowman>,
         camera: THREE.PerspectiveCamera,
@@ -173,6 +183,13 @@ export class SnowmanAvatars {
             const k = wob > 0 ? Math.sin((0.45 - wob) * 28) * wob * 0.5 : 0;
             _p.set(v.x, v.y - this._eyeHeight, v.z);
             _q.setFromAxisAngle(_yAxis, v.yaw + k * 0.6);
+            const lunge = this._lunge.get(idx) ?? 0;
+            if (lunge > 0) {
+                this._lunge.set(idx, lunge - dt);
+                // Forward is -Z, so leaning into the throw is a negative turn about X.
+                const lean = -0.35 * Math.sin((lunge / LUNGE_TIME) * Math.PI);
+                _q.multiply(_lean.setFromAxisAngle(_xAxis, lean));
+            }
             _s.set(1 + k * 0.4, 1 - k * 0.5, 1 + k * 0.4);
             _m.compose(_p, _q, _s);
             _m.toArray(this._body.instanceMatrix.array, n * 16);

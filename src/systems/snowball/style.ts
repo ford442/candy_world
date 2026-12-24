@@ -24,10 +24,27 @@ const CSS = `
   border-radius: 3px; background: rgba(255, 255, 255, 0.25); z-index: 160; pointer-events: none; overflow: hidden; }
 .snowball-charge > span { display: block; height: 100%; width: 0; border-radius: 3px;
   background: linear-gradient(90deg, #bfe3ff, #ffffff, #ffd1f0); }
+.snowball-charge.sb-full { box-shadow: 0 0 0 2px #fff, 0 0 12px 3px rgba(255, 150, 215, 0.9); }
+.snowball-charge.sb-full > span { background: linear-gradient(90deg, #ff9ed8, #ffd1f0, #ff9ed8); }
 .snowball-frost { position: fixed; inset: 0; z-index: 155; pointer-events: none; opacity: 0;
   transition: opacity 0.9s ease-out;
-  background: radial-gradient(ellipse at center, rgba(255,255,255,0) 52%, rgba(210,235,255,0.55) 78%, rgba(255,255,255,0.92) 100%); }
-.snowball-frost.sb-on { opacity: 1; transition: opacity 0.06s; }
+  background:
+    radial-gradient(circle at 0% 0%, rgba(255,255,255,0.95) 14vmin, rgba(255,255,255,0) 30vmin),
+    radial-gradient(circle at 20% -6%, rgba(255,226,243,0.85) 10vmin, rgba(255,226,243,0) 22vmin),
+    radial-gradient(circle at 50% -10%, rgba(226,242,255,0.7) 10vmin, rgba(226,242,255,0) 22vmin),
+    radial-gradient(circle at 80% -6%, rgba(255,255,255,0.85) 10vmin, rgba(255,255,255,0) 22vmin),
+    radial-gradient(circle at 100% 0%, rgba(255,226,243,0.95) 14vmin, rgba(255,226,243,0) 30vmin),
+    radial-gradient(circle at -5% 34%, rgba(226,242,255,0.85) 9vmin, rgba(226,242,255,0) 20vmin),
+    radial-gradient(circle at -5% 68%, rgba(255,255,255,0.8) 9vmin, rgba(255,255,255,0) 20vmin),
+    radial-gradient(circle at 105% 32%, rgba(255,255,255,0.8) 9vmin, rgba(255,255,255,0) 20vmin),
+    radial-gradient(circle at 105% 66%, rgba(226,242,255,0.85) 9vmin, rgba(226,242,255,0) 20vmin),
+    radial-gradient(circle at 0% 100%, rgba(255,226,243,0.95) 14vmin, rgba(255,226,243,0) 30vmin),
+    radial-gradient(circle at 22% 106%, rgba(255,255,255,0.85) 10vmin, rgba(255,255,255,0) 22vmin),
+    radial-gradient(circle at 50% 110%, rgba(226,242,255,0.7) 10vmin, rgba(226,242,255,0) 22vmin),
+    radial-gradient(circle at 78% 106%, rgba(255,226,243,0.85) 10vmin, rgba(255,226,243,0) 22vmin),
+    radial-gradient(circle at 100% 100%, rgba(255,255,255,0.95) 14vmin, rgba(255,255,255,0) 30vmin); }
+.snowball-frost.sb-on { opacity: 0.95; transition: opacity 0.06s; }
+body.a11y-motion-reduced .snowball-frost.sb-on { opacity: 0.45; }
 .snowball-toast { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(0.9); z-index: 161;
   pointer-events: none; opacity: 0; transition: opacity 0.25s, transform 0.25s;
   font: 800 28px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 8px rgba(255, 80, 170, 0.7); }
@@ -65,6 +82,7 @@ const CSS = `
   margin-right: 6px; background: var(--sb-color, #fff); box-shadow: 0 0 0 1px rgba(43, 35, 80, 0.35); }
 @media (prefers-reduced-motion: reduce) {
   .snowball-frost, .snowball-toast { transition: none; }
+  .snowball-frost.sb-on { opacity: 0.45; }
 }
 `;
 
