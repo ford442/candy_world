@@ -12,6 +12,7 @@
 import type { RoomConnectionState, RoomTransport } from '../net/room-transport.ts';
 import type { SnowPlayer, SnowRoundState, SnowThrowMsg } from '../net/snowball-protocol.ts';
 import {
+    PLAYER_CAPSULE,
     SNOWBALL,
     arcPosition,
     launchVelocity,
@@ -89,6 +90,21 @@ export interface SnowballCoreHooks {
 
 const _from: Vec3 = [0, 0, 0];
 const _eyeV: Vec3 = [0, 0, 0];
+
+/**
+ * Pull `b.pos` back along this frame's sweep to about where the ball met the
+ * player at `eye`. A fast-forwarded ball can end its sweep metres behind them.
+ */
+function contactPoint(b: Ball, eye: Readonly<Vec3>): void {
+    const dx = b.pos[0] - b.prev[0];
+    const dz = b.pos[2] - b.prev[2];
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq < 1e-6) return;
+    const closest = ((eye[0] - b.prev[0]) * dx + (eye[2] - b.prev[2]) * dz) / lenSq;
+    const reach = (PLAYER_CAPSULE.radius + SNOWBALL.radius) / Math.sqrt(lenSq);
+    const t = Math.max(0, Math.min(1, closest - reach));
+    for (let k = 0; k < 3; k++) b.pos[k] = b.prev[k] + (b.pos[k] - b.prev[k]) * t;
+}
 
 export class SnowballCore {
     readonly balls: Ball[] = [];
@@ -253,8 +269,14 @@ export class SnowballCore {
             // The local player: only this client may report its own hits.
             if (b.from !== this.you && sweptHitsPlayer(b.prev, b.pos, eye, eh)) {
                 b.alive = false;
-                if (this.round === 'round' && this.you >= 0) {
-                    this.transport.sendHit(b.from, b.id);
+                contactPoint(b, eye);
+                this._splat(b, false);
+                // Only claim a hit that was really reported: a refused one never scores.
+                if (
+                    this.round === 'round' &&
+                    this.you >= 0 &&
+                    this.transport.sendHit(b.from, b.id)
+                ) {
                     this.effects.push({ kind: 'hit-me', by: b.from });
                 }
                 continue;
