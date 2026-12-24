@@ -62,7 +62,7 @@ the transport state machine against a scripted in-memory relay.
 
 ## The mode (#2210, #2211, #2213, #2214)
 
-Code: `src/systems/snowball/`, in its own lazy `snowball` chunk (~42 KB). The
+Code: `src/systems/snowball/`, in its own lazy `snowball` chunk (~51 KB). The
 only part in `app` is `snowball/lazy.ts`: the start-screen button and the
 `snowball` frame system, a no-op until a room is joined.
 
@@ -76,7 +76,8 @@ How to play:
    whenever it is reopened while in a room.
 2. Enter the world. Everyone spawns at the same place, so the arena is the
    spawn area under a winter night sky with falling snow.
-3. Hold the fire button (left click) to charge and release to throw. A round
+3. Hold the fire button (left click) to charge and release to throw: a tap lobs
+   about 11 m, a full charge (0.9 s) flies flat to about 22 m. A round
    starts once two players are in, lasts 120 s, and each hit is a point.
 
 | File                         | What it does                                                                                |
@@ -84,7 +85,10 @@ How to play:
 | `core.ts`                    | `SnowballCore`: roster, round state, the ball pool, hit tests, effects. No three.js, no DOM |
 | `ballistics.ts`              | Closed-form arcs `p(t) = o + d·t + ½gt²`, launch speed from charge, the swept capsule test  |
 | `interp.ts`                  | `PoseBuffer`: remote poses rendered 100 ms behind, short extrapolation, shortest-way yaw    |
-| `projectiles.ts`             | The pool as one instanced mesh: candy snow, tinted by thrower, stretched along flight       |
+| `feel.ts`                    | `ThrowCharge` (hold, release, buffered click), wind-up pose, `CameraKick`, beat accent      |
+| `snow-material.ts`           | Glossy candy snow: clearcoat, cool rim, sugar glints                                        |
+| `projectiles.ts`             | One instanced mesh: balls in flight, the one in hand, and the squash where a ball lands     |
+| `splats.ts`                  | Candy snow bursts, CPU-moved so WebGL2 shows them too; pastel sprinkles on a scored hit     |
 | `snowmen.ts`                 | Remote players as candy snowmen with a scarf and hat in their colour, plus name tags        |
 | `hud.ts` / `style.ts`        | Room code, timer, scoreboard, connection banner, charge meter, hit frost, toasts            |
 | `theme.ts`                   | Winter season override, night, and a snowfall box around the camera; undone on leave        |
@@ -109,8 +113,21 @@ Rules the client follows:
   swept from the origin so the catch-up cannot skip a hit.
 - **Hits** are reported only by the victim, only during a round, and never for
   the victim's own throws. The victim sees a splat at the point of contact, plus
-  frost, shake and a toast if the report was sent. Other clients despawn a ball that touches a remote
+  frost, a camera kick and a toast if the report was sent. Other clients despawn a ball that touches a remote
   snowman for looks; only the relay's `score` moves the board.
+- **Tuning** lives in `SNOWBALL` (`ballistics.ts`). Launch speed and loft travel
+  in the throw's `d`, so they can change freely. Gravity does not: changing it
+  desyncs arcs with anyone still on an older build.
+- **A click during the 0.3 s cooldown** is held and thrown when it ends, for up
+  to 0.4 s, rather than dropped.
+- **The camera kick** sits on top of the player's look. `lift()` removes it before
+  aim and pose are read, so it never moves a throw, and repeated hits hold the
+  view near one kick's peak (about 2°) instead of adding up. Do not use
+  `addCameraShake()` here: nothing in the app reads its value.
+- **Reduced motion** (the accessibility setting or the OS one) turns off the kick
+  and the full-charge tremble, and dims the frost.
+- **Music**: your own scored hits burst bigger and with more sprinkles while the
+  audio state's `kickTrigger` is up. Nothing changes when no music plays.
 - **The pool** holds 64 balls and recycles the oldest when full.
 - **The fire button** throws snowballs instead of the rainbow blaster while in a
   room; the blaster comes back on leave.

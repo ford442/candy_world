@@ -177,10 +177,13 @@ export class SnowballHud {
         }
 
         this._charge.hidden = s.charge < 0;
-        if (s.charge >= 0) this._chargeFill.style.width = `${Math.round(s.charge * 100)}%`;
+        if (s.charge >= 0) {
+            this._chargeFill.style.width = `${Math.round(s.charge * 100)}%`;
+            this._charge.classList.toggle('sb-full', s.charge >= 1);
+        }
     }
 
-    /** White frost at the screen edges for a moment. */
+    /** Candy frost at the screen edges for a moment; the middle stays clear. */
     frost(): void {
         this._frost.classList.add('sb-on');
         if (this._frostTimer) clearTimeout(this._frostTimer);
