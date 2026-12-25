@@ -77,6 +77,8 @@ export class SnowballHud {
     /** Touch only: hold to charge, lift to throw. Presses `ui:throw` → `fire`. */
     private readonly _throwBtn: HTMLButtonElement;
     private _throwSide = '';
+    private _throwPointer: number | null = null;
+    private _throwBlocked = false;
     private _boardKey = '';
     private _bannerText = '';
     private _lastRound: SnowRoundState | null = null;
@@ -107,13 +109,17 @@ export class SnowballHud {
             attrs: { type: 'button', 'aria-label': 'Throw a snowball. Hold to charge.' },
             text: '❄️',
         });
-        const releaseThrow = () => {
-            this._throwBtn.classList.remove('is-down');
-            input.release('ui:throw');
+        // One finger owns a charge: a second finger on the button neither
+        // restarts it nor ends it.
+        const releaseThrow = (e: PointerEvent) => {
+            if (e.pointerId !== this._throwPointer) return;
+            this._endThrowHold();
         };
         this._throwBtn.addEventListener('pointerdown', (e: PointerEvent) => {
             e.preventDefault();
             e.stopPropagation();
+            if (this._throwPointer !== null) return;
+            this._throwPointer = e.pointerId;
             this._throwBtn.setPointerCapture(e.pointerId);
             this._throwBtn.classList.add('is-down');
             input.press('ui:throw', 0, e.pointerType === 'touch' ? 'touch' : 'kbm');
@@ -152,6 +158,15 @@ export class SnowballHud {
     }
 
     render(s: HudState): void {
+        // Hidden under menus, photo mode and the gizmo, like the touch overlay:
+        // there it would sit above the pause screen and catch its taps.
+        const top = input.topContext();
+        const blocked = top === 'menu' || top === 'photo' || top === 'gizmo';
+        if (blocked !== this._throwBlocked) {
+            this._throwBlocked = blocked;
+            this._throwBtn.classList.toggle('is-blocked', blocked);
+            if (blocked) this._endThrowHold();
+        }
         // Keep the throw button on the thumb opposite the joystick.
         const side = input.getSettings().touch.joystickSide === 'right' ? 'left' : 'right';
         if (side !== this._throwSide) {
@@ -232,10 +247,16 @@ export class SnowballHud {
         announce(spoken, 'polite');
     }
 
+    private _endThrowHold(): void {
+        this._throwPointer = null;
+        this._throwBtn.classList.remove('is-down');
+        input.release('ui:throw');
+    }
+
     dispose(): void {
         if (this._toastTimer) clearTimeout(this._toastTimer);
         if (this._frostTimer) clearTimeout(this._frostTimer);
-        input.release('ui:throw');
+        this._endThrowHold();
         for (const n of [this._root, this._charge, this._frost, this._toast, this._throwBtn]) {
             n.remove();
         }

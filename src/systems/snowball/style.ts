@@ -36,6 +36,7 @@ body.touch-input .snowball-hud .sb-hint-touch { display: inline; }
 .snowball-throw-btn[data-side="left"] { right: auto; left: max(24px, env(safe-area-inset-left)); }
 .snowball-throw-btn.is-down { background: rgba(255, 105, 180, 0.7); transform: scale(0.94); }
 body.touch-input .snowball-throw-btn { display: block; }
+body.touch-input .snowball-throw-btn.is-blocked { display: none; }
 .snowball-frost { position: fixed; inset: 0; z-index: 155; pointer-events: none; opacity: 0;
   transition: opacity 0.9s ease-out;
   background:
