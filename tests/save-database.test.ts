@@ -5,6 +5,7 @@ import { SaveDatabase } from '../src/systems/save-system/save-database.ts';
 function setup(t: TestContext) {
     const timers = new Map<number, () => void>();
     let timerId = 0;
+    let now = 0;
     const requests: IDBOpenDBRequest[] = [];
     const warnings: unknown[][] = [];
     const originals = ['window', 'indexedDB'].map((key) => [
@@ -20,7 +21,7 @@ function setup(t: TestContext) {
         configurable: true,
         value: {
             setTimeout(callback: () => void, delay: number) {
-                assert.equal(delay, 10000);
+                assert.equal(delay, 1000);
                 timers.set(++timerId, callback);
                 return timerId;
             },
@@ -36,15 +37,21 @@ function setup(t: TestContext) {
             },
         },
     });
+    t.mock.method(performance, 'now', () => now);
     t.mock.method(globalThis, 'clearTimeout', (id: number) => timers.delete(id));
     t.mock.method(console, 'warn', (...args: unknown[]) => warnings.push(args));
 
     return {
         database: new SaveDatabase(), requests, timers, warnings,
-        timeout() {
+        /** Fire the pending tick after `elapsed` ms (1000 = on time). */
+        tick(elapsed = 1000) {
             const [id, callback] = timers.entries().next().value!;
             timers.delete(id);
+            now += elapsed;
             callback();
+        },
+        timeout() {
+            for (let i = 0; i < 10; i++) this.tick();
         },
         succeed(request: IDBOpenDBRequest) {
             let closes = 0;
@@ -174,4 +181,25 @@ test('a blocked open still times out and can be retried', async (t) => {
     const retry = h.database.init();
     h.succeed(h.requests[1]);
     await retry;
+});
+
+test('time the main thread spent blocked does not count towards the timeout', async (t) => {
+    const h = setup(t);
+    const pending = h.database.init();
+    for (let i = 0; i < 9; i++) h.tick();
+    // A 14 s shader compile, then slow frames: the success event is still queued.
+    h.tick(14000);
+    for (let i = 0; i < 20; i++) h.tick(2000);
+    assert.equal(h.timers.size, 1);
+    h.succeed(h.requests[0]);
+    await pending;
+    assert.equal(h.timers.size, 0);
+});
+
+test('a hung open still times out on a page that is never responsive', async (t) => {
+    const h = setup(t);
+    const pending = assert.rejects(h.database.init(), /timed out/);
+    for (let i = 0; i < 60; i++) h.tick(2000);
+    await pending;
+    assert.equal(h.timers.size, 0);
 });
