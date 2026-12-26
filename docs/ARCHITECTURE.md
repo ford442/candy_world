@@ -260,6 +260,15 @@ props. A port supplies `createMesh`, `writeRecord` and `step`; the base owns:
   geometry, material (unless `userData.preventMaterialDispose`) and attribute,
   detaches the meshes, and leaves the batcher refillable.
 
+**Vertex deformation runs after instancing.** three applies the instance matrix
+to `positionLocal` before `positionNode`, so on an instanced mesh
+`positionLocal.y` is altitude, and scaling or rotating `positionLocal` pivots on
+the world origin. Deform `positionGeometry` and place it with
+`instanceMatrixNode()` (`material-core/instance-space.ts`), and pass the height
+above the plant's base to `applyStandardDeformation(pos, { height })`. The shared
+bend is clamped to `MAX_BEND_HEIGHT` either way. Check:
+`npm run test:instance-space`.
+
 Every batcher is updated by one frame system, `instanced-batchers` (animate,
 after `foliage` and `particles`), so a port registers nothing. A batcher that
 is written outside the frame (generation) calls `flush()` itself.

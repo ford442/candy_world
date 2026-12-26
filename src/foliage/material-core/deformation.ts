@@ -22,7 +22,16 @@ import {
 } from './shared-resources.ts';
 import type { FloatNode, Vec3Node } from './tsl-types.ts';
 
-export const calculatePlayerPush = Fn(([_currentPos]: [Vec3Node]) => {
+/**
+ * Bend stops growing above this height. On an InstancedMesh the default height
+ * is altitude, so without a cap wind (height squared) and push stretch anything
+ * on a sky island into shards tens of units long; above the cap every vertex
+ * gets the same offset and the plant keeps its shape.
+ */
+export const MAX_BEND_HEIGHT = 4;
+export const bendHeight = (height: FloatNode): FloatNode => height.clamp(0.0, MAX_BEND_HEIGHT);
+
+const playerPush = Fn(([height]: [FloatNode]) => {
     const playerDistVector = positionWorld.sub(uPlayerPosition);
     const playerDistH = vec3(playerDistVector.x, float(0.0), playerDistVector.z);
     const distSq = dot(playerDistH, playerDistH);
@@ -36,14 +45,20 @@ export const calculatePlayerPush = Fn(([_currentPos]: [Vec3Node]) => {
     // variable so normalize() and the bend product each run once per vertex.
     const pushDir = normalize(playerDistH).toVar();
 
-    const heightFactor = positionLocal.y.max(0.0);
+    const heightFactor = bendHeight(height);
     const bendAmount = pushStrength.mul(1.5).mul(heightFactor).toVar();
 
     return vec3(pushDir.x.mul(bendAmount), float(0.0), pushDir.z.mul(bendAmount));
 });
 
-const applyPlayerInteraction = (basePosNode: any) => {
-    return basePosNode.add(calculatePlayerPush(basePosNode));
+/** `height` defaults to `positionLocal.y`; see `WindDeformationOptions.height`. */
+export const calculatePlayerPush = (
+    _currentPos: Vec3Node,
+    height: FloatNode = positionLocal.y
+): Vec3Node => playerPush(height);
+
+const applyPlayerInteraction = (basePosNode: Vec3Node, height?: FloatNode): Vec3Node => {
+    return basePosNode.add(calculatePlayerPush(basePosNode, height));
 };
 
 /**
@@ -69,6 +84,13 @@ export interface WindDeformationOptions {
     audioReactivity?: FloatNode;
     /** Multiplies sway, for day/night dampening. Default: none. */
     circadianBlend?: FloatNode;
+    /**
+     * Height above the plant's own base; bend grows with it (squared for wind).
+     * Default: `posNode.y`, which on an InstancedMesh is *altitude* (see
+     * `instanceMatrixNode`): pass this so a plant on high ground still bends
+     * from its base. Clamped to `MAX_BEND_HEIGHT` either way.
+     */
+    height?: FloatNode;
 }
 
 /**
@@ -106,7 +128,7 @@ export const calculateWindSway = (posNode: Vec3Node, options: WindDeformationOpt
     // sway and the height falloff each feed .x and .z — one evaluation, two uses.
     const swayAmount = sway.toVar();
 
-    const heightBend = posNode.y.max(0.0).pow(2.0).toVar();
+    const heightBend = bendHeight(options.height ?? posNode.y).pow(2.0).toVar();
 
     const windBend = vec3(
         uWindDirection.x.mul(swayAmount).mul(heightBend),
@@ -133,6 +155,12 @@ export const calculateFlowerBloom = (posNode?: any) => {
     return scale.mul(_pos);
 };
 
-export const applyStandardDeformation = (basePosNode: any, options?: WindDeformationOptions) => {
-    return applyPlayerInteraction(basePosNode.add(calculateWindSway(basePosNode, options)));
+export const applyStandardDeformation = (
+    basePosNode: Vec3Node,
+    options?: WindDeformationOptions
+): Vec3Node => {
+    return applyPlayerInteraction(
+        basePosNode.add(calculateWindSway(basePosNode, options)),
+        options?.height
+    );
 };

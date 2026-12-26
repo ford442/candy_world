@@ -6,6 +6,7 @@ import {
     uniform,
     mix,
     vec3,
+    vec4,
     positionLocal,
     normalLocal,
     mx_noise_float,
@@ -68,10 +69,18 @@ function createCloudMaterial() {
         float(1.0).add(playerSquashAmount.mul(0.5)) // Expand Z
     );
 
+    // Work on the unit puff around its own centre, with world axes. positionLocal
+    // is already placed by the instance matrix, so its y is the cloud's altitude:
+    // shearing or squashing it directly tore the puffs across the sky.
+    const puffMatrix = instanceMatrixNode().toVar();
+    const puffCentre = puffMatrix.mul(vec4(0.0, 0.0, 0.0, 1.0)).xyz.toVar();
+    const puffScale = puffMatrix.mul(vec4(1.0, 0.0, 0.0, 0.0)).xyz.length().toVar();
+    const puffPos = positionLocal.sub(puffCentre).div(puffScale).toVar();
+
     // 2. Wind Shearing (Clouds drift faster at the top)
-    // We use positionLocal.y (approx height) to shear along Wind Direction
+    // We use the height within the puff to shear along Wind Direction
     // Shearing Factor = Height * WindSpeed * 0.5
-    const shearHeight = positionLocal.y.max(0.0); // Clamp to 0 to keep bottom fixed-ish
+    const shearHeight = puffPos.y.max(0.0); // Clamp to 0 to keep bottom fixed-ish
     // Was private wind math on raw speed, so clouds drifted steadily while the
     // trees below were gusting. Now on the shared speed x gust strength.
     const shearAmount = shearHeight.mul(uWindStrength).mul(0.5);
@@ -112,14 +121,14 @@ function createCloudMaterial() {
 
     // Calculate final position
     // Start with shearing
-    const shearedPos = positionLocal.add(windShear);
+    const shearedPos = puffPos.add(windShear);
     // Apply Audio Squish and Player Squash scale
     const squishedPos = shearedPos.mul(verticalSquish).mul(playerSquishScale);
 
     // Apply Fluff Displacement along Normal
     // Audio-reactive puff intensity during deformation
     const puffIntensity = float(1.0).add(uAudioHigh.mul(0.8));
-    const fluffOffset = normalLocal.mul(shapeNoise.mul(displacementStrength)).mul(puffIntensity);
+    const fluffOffset = normalLocal.normalize().mul(shapeNoise.mul(displacementStrength)).mul(puffIntensity);
 
     // ⚡ OPTIMIZATION: TSL Floating Animation (Replaces CPU update)
     // Use world X/Z as phase seed for coherent bobbing
@@ -134,10 +143,14 @@ function createCloudMaterial() {
     const bounceRinging = sin(uTime.mul(15.0)).mul(playerStrength).mul(0.15);
     const bounceDisp = vec3(0.0, bounceRinging, 0.0);
 
-    const animatedPos = squishedPos.add(fluffOffset).add(floatOffset).add(bounceDisp);
-
-    // Apply player interaction
-    material.positionNode = applyStandardDeformation(animatedPos);
+    // Wind sway + player push, bent by height within the puff, then back into place
+    const deformedPuff = applyStandardDeformation(squishedPos.add(fluffOffset), {
+        height: puffPos.y,
+    });
+    material.positionNode = puffCentre
+        .add(deformedPuff.mul(puffScale))
+        .add(floatOffset)
+        .add(bounceDisp);
 
     // 4. Surface Detail (Triplanar Noise for "Cotton" Texture)
     // Adds high-frequency noise to Roughness and slightly to Color
@@ -244,6 +257,7 @@ import { foliageGroup } from '../world/state.ts';
 import {
     uTime,
     createJuicyRimLight,
+    instanceMatrixNode,
     uAudioLow,
     uAudioHigh,
     uWindSpeed,
