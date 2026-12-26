@@ -144,14 +144,17 @@ const PHOTO_PAD: Binding[] = [
 
 /**
  * Touch (slice 3, `actions/touch.ts`): the floating joystick walks, a drag on
- * the rest of the screen looks, a tap interacts, and the overlay's pause
- * button pauses. Not rebindable, like the other on-screen sources.
+ * the rest of the screen looks, a tap interacts, the overlay's pause button
+ * pauses, and the snowball HUD's throw button fires. Not rebindable, like the
+ * other on-screen sources.
  */
 const GAMEPLAY_TOUCH: Binding[] = [
     { action: 'move', source: 'stick:touch' },
     { action: 'look', source: 'touch:look' },
     { action: 'interact', source: 'touch:tap' },
     { action: 'pause', source: 'ui:pause' },
+    // The snowball HUD's ❄️ button (#2209); only drawn while in a snowball room.
+    { action: 'fire', source: 'ui:throw' },
 ];
 
 /** Build mode on touch: a tap places, a still long press or the palette button opens the palette. */
@@ -221,7 +224,10 @@ function heroDemoBindings(): Binding[] {
     } catch {
         return [];
     }
-    return [key('debug.hero.next', 'KeyJ', { mods: {} }), key('debug.hero.toggle', 'KeyK', { mods: {} })];
+    return [
+        key('debug.hero.next', 'KeyJ', { mods: {} }),
+        key('debug.hero.toggle', 'KeyK', { mods: {} }),
+    ];
 }
 
 // Build mode keeps walking (WASD, look, jump) from gameplay: it only claims

@@ -24,6 +24,8 @@ import {
     TouchDevice,
 } from '../src/core/input/actions/touch.ts';
 import { keyStates } from '../src/core/input/input-types.ts';
+import { chargeFromHold } from '../src/systems/snowball/ballistics.ts';
+import { ThrowCharge } from '../src/systems/snowball/feel.ts';
 import {
     AIM_DEADZONE,
     RadialModel,
@@ -422,6 +424,38 @@ console.log('\nRadial palette: one action for pad and touch');
     layer.release('ui:palette');
     frame();
     check('outside build mode there is no palette', opened.length === 3);
+}
+
+console.log('\nSnowball throw button: ui:throw is fire on touch (#2209)');
+{
+    const { layer, frame } = rig();
+    layer.press('ui:throw', 0, 'touch');
+    frame();
+    const held = layer.get('fire');
+    check('holding ❄️ holds fire', held.pressed && held.justPressed);
+    frame(400);
+    check('still held while charging', layer.get('fire').pressed && !layer.get('fire').justPressed);
+    layer.release('ui:throw');
+    frame();
+    check('lifting it releases fire', layer.get('fire').justReleased && !layer.get('fire').pressed);
+
+    // Through snowball mode's ThrowCharge (#2214): a half-second hold throws once, charged.
+    const charge = new ThrowCharge();
+    const thrown: number[] = [];
+    const throwNow = (c: number) => (thrown.push(c), true);
+    layer.press('ui:throw', 0, 'touch');
+    for (let i = 0; i < 31; i++) {
+        frame();
+        charge.step(1 / 60, layer.get('fire'), true, throwNow);
+    }
+    layer.release('ui:throw');
+    frame();
+    charge.step(1 / 60, layer.get('fire'), true, throwNow);
+    check(
+        'a 0.5 s hold on ❄️ throws once with a matching charge',
+        thrown.length === 1 && Math.abs(thrown[0] - chargeFromHold(0.5)) < 0.02,
+        thrown.join()
+    );
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

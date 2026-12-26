@@ -76,8 +76,9 @@ How to play:
    whenever it is reopened while in a room.
 2. Enter the world. Everyone spawns at the same place, so the arena is the
    spawn area under a winter night sky with falling snow.
-3. Hold the fire button (left click) to charge and release to throw: a tap lobs
-   about 11 m, a full charge (0.9 s) flies flat to about 22 m. A round
+3. Hold the fire button (left click, RT on a pad, or the ❄️ button on touch)
+   to charge and release to throw: a tap lobs about 11 m, a full charge
+   (0.9 s) flies flat to about 22 m. A round
    starts once two players are in, lasts 120 s, and each hit is a point.
 
 | File                         | What it does                                                                                |

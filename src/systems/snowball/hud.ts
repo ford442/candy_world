@@ -4,6 +4,7 @@
  * scoreboard, connection banner, throw charge meter, hit frost and toasts.
  */
 
+import { input } from '../../core/input/actions/index.ts';
 import { announce } from '../../ui/announcer.ts';
 import { el } from '../../ui/kit/index.ts';
 import type { RoomConnectionState } from '../net/room-transport.ts';
@@ -73,6 +74,9 @@ export class SnowballHud {
     private readonly _chargeFill: HTMLSpanElement;
     private readonly _frost: HTMLDivElement;
     private readonly _toast: HTMLDivElement;
+    /** Touch only: hold to charge, lift to throw. Presses `ui:throw` → `fire`. */
+    private readonly _throwBtn: HTMLButtonElement;
+    private _throwSide = '';
     private _boardKey = '';
     private _bannerText = '';
     private _lastRound: SnowRoundState | null = null;
@@ -90,10 +94,33 @@ export class SnowballHud {
         });
         this._banner = el('div', { classes: ['sb-banner'], attrs: { role: 'status' } });
         this._banner.hidden = true;
-        const hint = el('div', {
-            classes: ['sb-hint'],
-            text: 'Hold click to charge · release to throw',
+        const hint = el('div', { classes: ['sb-hint'] });
+        hint.append(
+            el('span', {
+                classes: ['sb-hint-mouse'],
+                text: 'Hold click to charge · release to throw',
+            }),
+            el('span', { classes: ['sb-hint-touch'], text: 'Hold ❄️ to charge · lift to throw' })
+        );
+        this._throwBtn = el('button', {
+            classes: ['snowball-throw-btn'],
+            attrs: { type: 'button', 'aria-label': 'Throw a snowball. Hold to charge.' },
+            text: '❄️',
         });
+        const releaseThrow = () => {
+            this._throwBtn.classList.remove('is-down');
+            input.release('ui:throw');
+        };
+        this._throwBtn.addEventListener('pointerdown', (e: PointerEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this._throwBtn.setPointerCapture(e.pointerId);
+            this._throwBtn.classList.add('is-down');
+            input.press('ui:throw', 0, e.pointerType === 'touch' ? 'touch' : 'kbm');
+        });
+        this._throwBtn.addEventListener('pointerup', releaseThrow);
+        this._throwBtn.addEventListener('pointercancel', releaseThrow);
+        this._throwBtn.addEventListener('contextmenu', (e) => e.preventDefault());
         this._root = el('div', {
             classes: ['snowball-hud'],
             attrs: { 'aria-label': 'Snowball fight' },
@@ -121,10 +148,17 @@ export class SnowballHud {
         this._charge.hidden = true;
         this._frost = el('div', { classes: ['snowball-frost'], attrs: { 'aria-hidden': 'true' } });
         this._toast = el('div', { classes: ['snowball-toast'], attrs: { 'aria-hidden': 'true' } });
-        document.body.append(this._frost, this._root, this._charge, this._toast);
+        document.body.append(this._frost, this._root, this._charge, this._toast, this._throwBtn);
     }
 
     render(s: HudState): void {
+        // Keep the throw button on the thumb opposite the joystick.
+        const side = input.getSettings().touch.joystickSide === 'right' ? 'left' : 'right';
+        if (side !== this._throwSide) {
+            this._throwSide = side;
+            this._throwBtn.dataset.side = side;
+        }
+
         this._roomEl.textContent = s.room || '…';
         const phase =
             s.round === 'round' ? 'Fight!' : s.round === 'scoreboard' ? 'Results' : 'Lobby';
@@ -201,6 +235,9 @@ export class SnowballHud {
     dispose(): void {
         if (this._toastTimer) clearTimeout(this._toastTimer);
         if (this._frostTimer) clearTimeout(this._frostTimer);
-        for (const n of [this._root, this._charge, this._frost, this._toast]) n.remove();
+        input.release('ui:throw');
+        for (const n of [this._root, this._charge, this._frost, this._toast, this._throwBtn]) {
+            n.remove();
+        }
     }
 }
