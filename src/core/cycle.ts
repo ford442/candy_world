@@ -161,6 +161,14 @@ export function getDayNightBias(cyclePos: number): number {
     return 0.0;
 }
 
+/**
+ * Cycle position (s) a new world opens at: mid-morning. Position 0 is the last
+ * instant of night (sky darkness near 1) although the HUD already calls it day,
+ * and game time crawls on slow GPUs because `dt` is clamped, so a world opened
+ * there stays a black silhouette for minutes.
+ */
+export const WORLD_START_CYCLE_POS = DURATION_SUNRISE * 2;
+
 /** Cycle position (s) where night begins: the end of sunset. */
 export const NIGHT_START = DURATION_SUNRISE + DURATION_DAY + DURATION_SUNSET;
 /** Cycle position (s) where deep night begins; deep night and pre-dawn run to the wrap. */

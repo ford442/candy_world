@@ -25,8 +25,9 @@ function test(name, fn) {
     }
 }
 
-import { CYCLE_DURATION, DURATION_SUNRISE, DURATION_DAY } from '../src/core/config.ts';
+import { CYCLE_DURATION, DURATION_SUNRISE, DURATION_DAY, PALETTE } from '../src/core/config.ts';
 import {
+    getCelestialState,
     getCyclePos,
     getDayNightBias,
     getSunArcAngle,
@@ -34,7 +35,9 @@ import {
     isNightCyclePos,
     NIGHT_START,
     DEEP_NIGHT_START,
+    WORLD_START_CYCLE_POS,
 } from '../src/core/cycle.ts';
+import { AtmosphereManager } from '../src/systems/weather/weather-atmosphere.ts';
 import { TIME_OF_DAY_PRESETS, applyTimeOfDayPreset } from '../src/core/time-of-day-presets.ts';
 import {
     registerFireflyMesh,
@@ -175,6 +178,24 @@ test('firefly registry gates every registered mesh and writes only on change', (
     assert(!late.visible, 'a mesh registered after the gate closed starts hidden');
     setFireflyMeshesVisible(true);
     assert(a.visible && b.visible && late.visible, 'showing reaches every mesh');
+});
+
+test('a new world opens in full daylight', () => {
+    assert(getCelestialState(0).moonIntensity > 0.9, 'position 0 is still night-dark');
+    const start = getCelestialState(WORLD_START_CYCLE_POS);
+    assert(start.moonIntensity === 0, `no night darkness at the start, got ${start.moonIntensity}`);
+    assert(start.sunIntensity === 1, `full sun at the start, got ${start.sunIntensity}`);
+});
+
+test('night darkness on the fog colour does not build up over frames', () => {
+    const fog = { color: PALETTE.day.fog.clone() };
+    const atmosphere = new AtmosphereManager({ scene: { fog }, cloudDensity: 1 });
+    atmosphere.applyDarknessLogic({ moonIntensity: 0.5 }, 0);
+    const once = fog.color.getHex();
+    for (let i = 0; i < 200; i++) atmosphere.applyDarknessLogic({ moonIntensity: 0.5 }, 0);
+    assert(fog.color.getHex() === once, 'same light, same colour after 200 frames');
+    atmosphere.applyDarknessLogic({ moonIntensity: 0 }, 0);
+    assert(fog.color.equals(PALETTE.day.fog), 'day brings the pastel fog back');
 });
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);

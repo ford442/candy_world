@@ -33,8 +33,8 @@ export const CONFIG: ConfigType = {
     },
 
     colors: {
-        ground: 0x222222,
-        fog: 0x1a1a2e,
+        ground: 0xc1ffc1, // Pale mint: near-black albedo reads as a silhouette in full sun
+        fog: 0xffc5d3, // Same as PALETTE.day.fog
     },
 
     // --- NEW INTERACTION SETTINGS ---

@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import type { VisualState } from '../../audio/audio-system.ts';
-import { CYCLE_DURATION, DURATION_SUNRISE, DURATION_DAY, DURATION_SUNSET, DURATION_PRE_DAWN, CONFIG } from '../../core/config.ts';
+import { CYCLE_DURATION, DURATION_SUNRISE, DURATION_DAY, DURATION_SUNSET, DURATION_PRE_DAWN, CONFIG, PALETTE } from '../../core/config.ts';
 import { chargeBerries, shakeBerriesLoose, updateGlobalBerryScale } from '../../foliage/berries.ts';
 import { uSkyDarkness, uTwilight, uCrescendoFogDensity, uFogNear, uFogFar } from '../../foliage/sky.ts';
 import { syncFogTelemetryFromScene } from '../environment/atmosphere-fog.ts';
@@ -98,7 +98,9 @@ export class AtmosphereManager {
         const darkness = nightFactor * densityFactor * moonDarkness * 0.95;
 
         if (scene.fog && (scene.fog as THREE.Fog).color) {
-            (scene.fog as THREE.Fog).color.lerp(_scratchBlack, darkness);
+            // From the base every frame: darkening the last frame's colour compounds to
+            // black within a second and never recovers. Mirrors createCrescendoFogNode().
+            (scene.fog as THREE.Fog).color.copy(PALETTE.day.fog).lerp(_scratchBlack, darkness);
         }
         if (uSkyDarkness) uSkyDarkness.value = darkness;
         this.weatherSystem.darknessFactor = darkness;

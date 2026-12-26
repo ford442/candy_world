@@ -45,6 +45,7 @@ import {
     type Renderer,
 } from 'three/webgpu';
 import { getCIAdjustedCount } from '../core/config.ts';
+import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
 import { isAutomation } from '../core/platform/run-mode.ts';
 import {
     uTime,
@@ -138,7 +139,8 @@ export class ComputeParticleSystem {
     public type: ComputeParticleType;
     public count: number;
 
-    private buffers: ParticleBuffers;
+    /** Unset on WebGL2, where `cpuFallback` owns the particles. */
+    private buffers!: ParticleBuffers;
     private config: ComputeParticleConfig;
     private computePipeline: GPUComputePipeline | null = null;
     private renderPipeline: GPURenderPipeline | null = null;
@@ -200,6 +202,18 @@ export class ComputeParticleSystem {
             this.buffers = this.createBuffers();
             this.initializeParticleBuffers();
             this.mesh = this.createMesh();
+            this.mesh.userData.computeParticleSystem = this;
+            this.initPromise = Promise.resolve();
+            return;
+        }
+
+        // No compute on WebGL2. Decide now, not when the device lookup rejects:
+        // callers put `mesh` in the scene straight away, so a late swap would
+        // leave the never-simulated GPU points behind as a static box.
+        // (`navigator.gpu` says nothing about which backend is rendering.)
+        if (getPlatformCapabilities().backend === 'webgl2') {
+            this.cpuFallback = new CPUParticleSystem(config);
+            this.mesh = this.cpuFallback.mesh;
             this.mesh.userData.computeParticleSystem = this;
             this.initPromise = Promise.resolve();
             return;
@@ -621,15 +635,8 @@ export class ComputeParticleSystem {
                 this.mesh.visible = true;
             })
             .catch(() => {
-                // As when the first init fails: the CPU tier takes over. The mesh
-                // is already in the scene by now, so the new one takes its place.
-                const hidden = this.mesh;
-                const parent = hidden.parent;
+                // As when the first init fails: the CPU tier takes over.
                 this.initCPUFallback();
-                if (parent) {
-                    parent.remove(hidden);
-                    parent.add(this.mesh);
-                }
                 console.warn(`[ComputeParticles] ${this.type} fell back to CPU after device loss`);
             });
     }
@@ -637,10 +644,18 @@ export class ComputeParticleSystem {
     private initCPUFallback(): void {
         this.cpuFallback = new CPUParticleSystem(this.config);
         this.cpuFallback.setAttractors(this.lastAttractors);
-        // Replace mesh with CPU fallback mesh
-        this.mesh.geometry.dispose();
-        (this.mesh.material as THREE.Material).dispose();
+        // Replace mesh with CPU fallback mesh. The old one is usually in the scene
+        // by now, so the new one has to take its place there too.
+        const old = this.mesh;
+        const parent = old.parent;
+        old.geometry.dispose();
+        (old.material as THREE.Material).dispose();
         this.mesh = this.cpuFallback.mesh;
+        this.mesh.userData.computeParticleSystem = this;
+        if (parent) {
+            parent.remove(old);
+            parent.add(this.mesh);
+        }
         this.usingGPU = false;
     }
 
