@@ -2,7 +2,7 @@
 // Foliage material instances - pre-configured materials for all foliage types
 
 import * as THREE from 'three';
-import { color, float, vec3, positionLocal, positionWorld, uv, sin, pow, abs, smoothstep, add } from 'three/tsl';
+import { color, float, vec3, positionGeometry, positionLocal, positionWorld, normalWorldGeometry, cameraViewMatrix, transformNormalByViewMatrix, uv, sin, pow, abs, smoothstep, add } from 'three/tsl';
 import { mx_noise_float } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
@@ -17,7 +17,7 @@ import {
     uWindSpeed,
     uWindDirection
 } from './material-core.ts';
-import { $sn, type Vec3Node } from './material-core/tsl-types.ts';
+import { $sn } from './material-core/tsl-types.ts';
 
 // --- MATERIAL DEFINITIONS ---
 
@@ -119,13 +119,14 @@ export const foliageMaterials: { [key: string]: THREE.Material | THREE.Material[
         mat.positionNode = applyStandardDeformation(newPos);
 
         // Recalculate Normal: N = (x, -r'(y), z) -> (x, y-0.3, z)
-        const ny = t.sub(0.3);
-        const newNormal = vec3(positionLocal.x, ny, positionLocal.z).normalize();
-        mat.normalNode = newNormal;
+        // Built on the world normal (positionLocal is already in instance space on
+        // the batched mesh), then to view space, which is what normalNode takes.
+        const newNormal = normalWorldGeometry.add(vec3(0.0, positionGeometry.y.sub(0.3), 0.0));
+        mat.normalNode = transformNormalByViewMatrix(newNormal, cameraViewMatrix);
 
         // 🎨 PALETTE: Add Juicy Rim Light to mushroomStem so it pops against dark backgrounds
         const audioRimIntensity = float(1.0).add(uAudioLow.mul(0.5));
-        const rimLight = createJuicyRimLight(color(0xF5F5DC), audioRimIntensity, float(3.0), mat.normalNode as Vec3Node | null);
+        const rimLight = createJuicyRimLight(color(0xF5F5DC), audioRimIntensity, float(3.0), null);
         mat.emissiveNode = add($sn(mat.emissiveNode ?? color(0x000000)), rimLight);
 
         return mat;

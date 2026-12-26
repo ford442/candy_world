@@ -1,6 +1,8 @@
 import {
     color,
     float,
+    fwidth,
+    length,
     vec3,
     Fn,
     dot,
@@ -11,11 +13,13 @@ import {
     normalWorld,
     normalLocal,
     cameraPosition,
+    cameraViewMatrix,
     sin,
     mix,
     abs,
     normalize,
     smoothstep,
+    transformNormalByViewMatrix,
 } from 'three/tsl';
 import { uTime, uAudioHigh } from './shared-resources.ts';
 import type { ColorLike, FloatNode, Vec3Node } from './tsl-types.ts';
@@ -32,6 +36,23 @@ export const triplanarNoise = Fn(([pos, scale]: [Vec3Node, FloatNode]) => {
     return noiseX.mul(blend.x).add(noiseY.mul(blend.y)).add(noiseZ.mul(blend.z));
 });
 
+/**
+ * 1 where a pixel resolves the noise at `pos * scale`, falling to 0 as a noise
+ * cell shrinks below a pixel. Undersampled bump renders as flickering static:
+ * a stall frosted at 60 cells/m is pure noise from 20 m away. Fragment only.
+ */
+export const noiseFootprintFade = Fn(([pos, scale]: [Vec3Node, FloatNode]) => {
+    const cellsPerPixel = length(fwidth(pos.mul(scale)));
+    return float(1.0).sub(smoothstep(0.25, 1.0, cellsPerPixel));
+});
+
+/**
+ * Bump `normal` (world space) by a noise gradient. Returns a *view-space* normal,
+ * which is what Three expects in `material.normalNode`: handing it a world-space
+ * one turns the lighting with the camera, so faces toward the viewer go black
+ * once the camera looks away from -Z. For world-space shading of the same
+ * surface read `normalWorld`, which already includes the material's bump.
+ */
 export const perturbNormal = Fn(
     ([pos, normal, scale, strength]: [Vec3Node, Vec3Node, FloatNode, FloatNode]) => {
         const eps = float(0.01);
@@ -47,8 +68,10 @@ export const perturbNormal = Fn(
         const dz = nZ.sub(n0).div(eps);
 
         const noiseGrad = vec3(dx, dy, dz);
-        const perturbed = normalize(normal.sub(noiseGrad.mul(strength)));
-        return perturbed;
+        const perturbed = normalize(
+            normal.sub(noiseGrad.mul(strength).mul(noiseFootprintFade(pos, s)))
+        );
+        return transformNormalByViewMatrix(perturbed, cameraViewMatrix);
     }
 );
 

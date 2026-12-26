@@ -156,9 +156,9 @@ export class MushroomBatcher extends InstancedBatcher<MushroomRecord> {
         this._batchScales[i * 3 + 2] = dummy.scale.z;
 
         // PALETTE: Set Color
-        // Default to Red (0xFF6B6B) if no note color provided
-        const colorHex = options.noteColor !== undefined ? options.noteColor : 0xFF6B6B;
-        _scratchColor.setHex(colorHex ?? 0x000000);
+        // Default to Red (0xFF6B6B) if no note color provided. createMushroom() passes
+        // null for "no note", and black here would black out the stem and face too.
+        _scratchColor.setHex(options.noteColor ?? 0xFF6B6B);
         this._batchColors[i * 3 + 0] = _scratchColor.r;
         this._batchColors[i * 3 + 1] = _scratchColor.g;
         this._batchColors[i * 3 + 2] = _scratchColor.b;
