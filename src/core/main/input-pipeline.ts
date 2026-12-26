@@ -25,6 +25,7 @@ import { toggleOverlay } from '../../utils/startup-profiler.ts';
 import { getWorldSeed } from '../../world/world-seed.ts';
 import { initExploreCamera, getExploreCamera, setExploreOrbitFlag } from '../camera-modes.ts';
 import { CONFIG, CYCLE_DURATION } from '../config.ts';
+import { WORLD_START_CYCLE_POS } from '../cycle.ts';
 import { armGenerativeAutostart } from '../../audio/generative/autostart.ts';
 import { initDeferredVisualsDependencies } from '../deferred-init.ts';
 import { initGameLoopDependencies, getGameTime } from '../game-loop.ts';
@@ -39,7 +40,7 @@ const _scratchClickDir = new THREE.Vector3();
 const _scratchClickOrigin = new THREE.Vector3();
 
 export async function runInputPipeline(ctx: MainContext): Promise<void> {
-    ctx.timeOffset = { value: 0 };
+    ctx.timeOffset = { value: WORLD_START_CYCLE_POS };
 
     // Build the ability HUD before initInput() so the input session can bind
     // its slots (Candy UI Kit — src/ui/ability-hud.ts).

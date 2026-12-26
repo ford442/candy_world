@@ -80,6 +80,11 @@ To check by hand: `?renderer=webgl&debug_lose_device` loses the context with `WE
 | Fog               | TSL `scene.fogNode` still compiles to GLSL                                                                                                                                                                                         |
 | Physics / spawn   | Unchanged — ground height is WASM/JS, independent of the renderer                                                                                                                                                                  |
 
+Sky, terrain and foliage use the same TSL materials on both backends. A black world is therefore
+usually lighting or time of day, not GLSL: check `uSkyDarkness` first, then that anything assigned
+to `material.normalNode` is a **view-space** normal (a world-space one turns the lighting with the
+camera; `perturbNormal()` already converts).
+
 Full and Lite (`?lite`) both enter the world on WebGL2; the Play / Explore / Core paths are the same.
 
 ## Debug helpers (WebGL2 only)

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
     color, float, vec3, Fn, uniform, sin, time, positionLocal,
     smoothstep, mix, positionWorld, mx_noise_float, normalLocal,
-    distance, max, uv, texture
+    distance, max, uv, texture, cameraViewMatrix, transformNormalByViewMatrix
 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { $sn } from './material-core/tsl-types.ts';
@@ -81,7 +81,8 @@ export function createTerrainMaterial(
         // Read normal from texture (RGBA HalfFloat)
         // Values are stored as direct -1..1 float components (HalfFloat preserves this range).
         const normalTexNode = texture(normalMap, uv());
-        material.normalNode = normalTexNode.rgb;
+        // They are world-space; normalNode is view-space.
+        material.normalNode = transformNormalByViewMatrix(normalTexNode.rgb, cameraViewMatrix);
     }
 
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { color as tslColor, float , positionLocal, normalLocal, add} from 'three/tsl';
+import { color as tslColor, float , positionLocal, add} from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
  // Import explicit type for cast
  // ⚡ OPTIMIZATION: Import Batcher
@@ -12,7 +12,6 @@ import {
     uAudioLow,
     uAudioHigh,
     $sn,
-    type Vec3Node,
 } from './material-core.ts';
 const _scratchPhysicsVec1 = new THREE.Vector3();
 const _scratchPhysicsVec2 = new THREE.Vector3();
@@ -34,7 +33,7 @@ export function createAccordionPalm(options: AccordionPalmOptions = {}): THREE.G
             tslColor(0x8b4513),
             float(1.0).add(uAudioLow.mul(0.5)),
             float(3.0),
-            (mat.normalNode as Vec3Node | null) || normalLocal
+            null
         );
         mat.emissiveNode = add($sn(mat.emissiveNode ?? tslColor(0x000000)), rim);
         return mat;
@@ -47,7 +46,7 @@ export function createAccordionPalm(options: AccordionPalmOptions = {}): THREE.G
             tslColor(0xa0522d),
             float(1.0).add(uAudioLow.mul(0.5)),
             float(3.0),
-            (mat.normalNode as Vec3Node | null) || normalLocal
+            null
         );
         mat.emissiveNode = add($sn(mat.emissiveNode ?? tslColor(0x000000)), rim);
         return mat;
@@ -72,7 +71,7 @@ export function createAccordionPalm(options: AccordionPalmOptions = {}): THREE.G
             tslColor(color),
             float(1.5).add(uAudioHigh.mul(2.0)),
             float(3.0),
-            (mat.normalNode as Vec3Node | null) || normalLocal
+            null
         );
         mat.emissiveNode = add($sn(mat.emissiveNode ?? tslColor(0x000000)), rim);
         return mat;
