@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { color, float, vec3, mix, uv, sin, positionLocal, positionWorld } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { calculatePlayerPush } from './deformation.ts';
+import { bendHeight, calculatePlayerPush } from './deformation.ts';
 import { colorOf } from './tsl-types.ts';
 import { CandyPresets } from './presets.ts';
 import { uTime, uWindSpeed, uWindDirection, uWindStrength } from './shared-resources.ts';
@@ -50,7 +50,7 @@ export function createGradientMaterial(
     const swayPhase = positionWorld.x.mul(0.5).add(positionWorld.z.mul(0.5)).add(windTime);
     const swayAmount = sin(swayPhase).mul(0.1).mul(uWindStrength.add(0.2));
 
-    const heightFactor = positionLocal.y.max(0.0);
+    const heightFactor = bendHeight(positionLocal.y);
 
     const windBend = vec3(
         uWindDirection.x.mul(swayAmount).mul(heightFactor.pow(2.0)),

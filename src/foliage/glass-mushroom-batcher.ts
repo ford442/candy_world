@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { InstancedBatcher } from '../core/batcher/instanced-batcher.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-    color, float, vec3, attribute, positionLocal, normalLocal,
+    color, float, vec3, vec4, attribute, positionLocal, normalLocal,
     sin, mix, smoothstep, normalWorld, positionWorld, cameraPosition, normalize, dot,
 } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
@@ -31,6 +31,7 @@ import {
     uAudioLow,
     createJuicyRimLight,
     applyStandardDeformation,
+    instanceMatrixNode,
 } from './material-core.ts';
 
 /** Visual Impact: cyan candy-glass base tint (cool bioluminescent fungus). */
@@ -108,7 +109,11 @@ function createGlassMushroomMaterial(): MeshStandardNodeMaterial {
     const displaced = positionLocal.add(localDeformation);
 
     // 🎨 PALETTE: Glass mushrooms now respond to wind and player presence, matching the world's shared physical language.
-    mat.positionNode = applyStandardDeformation(displaced);
+    // Bend by height above the mushroom's own base: positionLocal.y is its altitude.
+    const base = instanceMatrixNode().mul(vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    mat.positionNode = applyStandardDeformation(displaced, {
+        height: positionLocal.y.sub(base.y),
+    });
 
     // --- Emissive vein network (fake SSS along the stem) ---------------------
     // Glowing filaments climb the body; brighter/denser on the stem than the cap.
