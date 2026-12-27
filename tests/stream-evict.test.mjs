@@ -111,6 +111,8 @@ async function runTests() {
         const slInitialCount = subwooferLotusBatcher.instanceCount;
         const danInitialCount = dandelionBatcher.count;
         const cloudInitialCount = CloudBatcher.getInstance().count;
+        const cloudPuffs = record.evictable.find((o) => o.userData.type === 'cloud').userData.batchCount;
+        assert.ok(cloudPuffs > 0, 'Cloud should be registered');
         const fbInitialCount = FaunaBatcher.getInstance().getTotalCount();
 
         // Move far away to force eviction of 0,0
@@ -121,7 +123,7 @@ async function runTests() {
         assert.equal(luminousPlantBatcher.count, lpInitialCount - 1, 'Luminous plant should be evicted');
         assert.equal(subwooferLotusBatcher.instanceCount, slInitialCount - 1, 'Subwoofer lotus should be evicted');
         assert.equal(dandelionBatcher.count, danInitialCount - 1, 'Dandelion should be evicted');
-        assert.equal(CloudBatcher.getInstance().count, cloudInitialCount - 12, 'Cloud should be evicted');
+        assert.equal(CloudBatcher.getInstance().count, cloudInitialCount - cloudPuffs, 'Cloud should be evicted');
         assert.equal(FaunaBatcher.getInstance().getTotalCount(), fbInitialCount - 1, 'Fauna should be evicted');
 
         // Ensure unknown batched didn't crash and is still in records because permanentCount > 0
@@ -279,15 +281,15 @@ async function runTests() {
         const cloudObj2 = new THREE.Object3D();
         const cloudBatcher = CloudBatcher.getInstance();
         cloudBatcher.init();
-        cloudBatcher.register(cloudObj1, { puffCount: 5 });
-        cloudBatcher.register(cloudObj2, { puffCount: 5 });
+        cloudBatcher.register(cloudObj1, { puffCount: 3 });
+        cloudBatcher.register(cloudObj2, { puffCount: 3 });
 
         assert.equal(cloudBatcher.clouds.length, 2, 'Cloud should have 2 logical counts');
-        assert.equal(cloudBatcher.count, 10, 'Cloud should have 10 puff counts');
+        assert.equal(cloudBatcher.count, 6, 'Cloud should have 6 puff counts');
 
         cloudBatcher.removeInstance(cloudObj1);
         assert.equal(cloudBatcher.clouds.length, 1, 'Cloud should have 1 logical count after remove');
-        assert.equal(cloudBatcher.count, 5, 'Cloud should have 5 puff counts after remove');
+        assert.equal(cloudBatcher.count, 3, 'Cloud should have 3 puff counts after remove');
         assert.equal(cloudObj2.userData.batchStart, 0, 'Swapped Cloud batchStart updated');
         console.log('  ✓ CloudBatcher removeInstance successful');
         passed++;
