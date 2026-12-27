@@ -412,6 +412,11 @@ await quiet(async () => {
     release();
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(reports, [3.5], 'render + compute GPU ms of the last frame');
+
+    // The frame loop keeps ticking on a lost device; the readback must not.
+    renderer._isDeviceLost = true;
+    for (let f = 0; f < timer.SAMPLE_INTERVAL_FRAMES * 3; f++) t.endFrame();
+    assert.equal(resolved.length, 2, 'no readback once the device is lost');
 }
 
 // --- First-30 s frame hitch counter ----------------------------------------

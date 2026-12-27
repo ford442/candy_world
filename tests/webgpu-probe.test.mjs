@@ -68,6 +68,11 @@ function makeDevice(overrides = {}) {
         popErrorScope: async () => null,
         createShaderModule: () => ({}),
         createComputePipelineAsync: async () => ({}),
+        createCommandEncoder: () => ({
+            beginRenderPass: () => ({ end() {} }),
+            finish: () => ({}),
+        }),
+        queue: { submit() {}, onSubmittedWorkDone: async () => {} },
         ...overrides,
     };
 }
@@ -99,6 +104,7 @@ function makeCanvas(overrides = {}, { reportsConfig = false, dropsToneMapping = 
                     configureCalls++;
                     lastConfigure = descriptor;
                 },
+                getCurrentTexture: () => ({ createView: () => ({}) }),
                 ...(reportsConfig
                     ? {
                           getConfiguration: () =>
@@ -303,6 +309,39 @@ async function expectFailure(canvas, stage) {
     installGpu(async () => makeAdapter(device));
     await expectFailure(makeCanvas(), 'pipeline');
     assert.match(getWebGPUProbeReport().reason, /entryPoint not found/);
+}
+
+// --- Stage: present — every earlier stage passes, the first frame kills it ----
+// (What headless/software Chromium does when it cannot share an image between
+// WebGPU and its compositor.)
+{
+    reset();
+    let resolveLost;
+    const device = makeDevice({
+        lost: new Promise((r) => (resolveLost = r)),
+        queue: {
+            submit: () => resolveLost({ reason: 'destroyed', message: 'Device was destroyed.' }),
+            onSubmittedWorkDone: () => new Promise(() => {}),
+        },
+    });
+    installGpu(async () => makeAdapter(device));
+    await expectFailure(makeCanvas(), 'present');
+    assert.match(getWebGPUProbeReport().reason, /could not present a frame: device lost/);
+    assert.equal(device.destroyed, true);
+}
+{
+    reset();
+    const device = makeDevice({
+        queue: {
+            submit() {},
+            onSubmittedWorkDone: async () => {
+                throw new Error('A valid external Instance reference no longer exists.');
+            },
+        },
+    });
+    installGpu(async () => makeAdapter(device));
+    await expectFailure(makeCanvas(), 'present');
+    assert.match(getWebGPUProbeReport().reason, /Instance reference/);
 }
 
 const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } };
@@ -940,6 +979,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
                 if (descriptor.format === 'rgba16float') throw new TypeError('unsupported format');
                 lastConfigure = descriptor;
             },
+            getCurrentTexture: () => ({ createView: () => ({}) }),
         }),
     };
     const warn = console.warn;

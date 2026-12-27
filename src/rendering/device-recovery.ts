@@ -162,7 +162,7 @@ export function isLossStorm(
 // THE RECOVERY LOOP
 // =============================================================================
 
-/** Two tries, a second apart; the banner only shows when both fail. */
+/** Two tries, a second apart; graphics only stop when both fail. */
 const RECOVERY_ATTEMPTS = 2;
 /** Past this many recoveries a minute, the next loss goes to the banner. */
 const LOSS_STORM_LIMIT = 3;
@@ -182,6 +182,8 @@ export interface RecoveryHost<P extends ProbedDevice = ProbedDevice> {
     recoveredAt: readonly number[];
     retryMs: number;
     restoreTimeoutMs: number;
+    /** WebGPU: a device lost again within this long of a recovery cannot draw the world. */
+    settleMs: number;
     /** WebGPU: the boot probe again (adapter, device, canvas configure, compute). */
     probe(canvas: HTMLCanvasElement): Promise<P>;
     /** Make the context current again: the probed device, or (WebGL2) the restored one. */
@@ -193,13 +195,20 @@ export interface RecoveryHost<P extends ProbedDevice = ProbedDevice> {
 /**
  * Rebuild the renderer with the frame loop paused (the scheduler runs inside
  * it), then resume it. Resolves false when both attempts fail, or the device
- * keeps getting lost; the caller shows the banner then.
+ * keeps getting lost; the caller gives up then ({@link stopGraphics}).
  */
 export async function recoverGraphics<P extends ProbedDevice>(
     host: RecoveryHost<P>,
     what: string
 ): Promise<boolean> {
-    if (isLossStorm(host.recoveredAt, performance.now(), LOSS_STORM_LIMIT, LOSS_STORM_WINDOW_MS)) {
+    // A WebGPU recovery only counts once the new device has survived a while.
+    // Lost straight away, it would be lost the same way next time too, and
+    // WebGL2 is still there to try. A WebGL2 context has nowhere else to go.
+    const now = performance.now();
+    if (
+        (host.backend === 'webgpu' && isLossStorm(host.recoveredAt, now, 1, host.settleMs)) ||
+        isLossStorm(host.recoveredAt, now, LOSS_STORM_LIMIT, LOSS_STORM_WINDOW_MS)
+    ) {
         console.warn(`[GPUContext] ${what} lost again too soon after recovering — not retrying`);
         return false;
     }
@@ -277,8 +286,35 @@ export function loseDeviceForDebug(
 }
 
 // =============================================================================
-// THE BANNER
+// GIVING UP
 // =============================================================================
+
+/**
+ * Recovery is over and nothing is drawing. After a WebGPU loss the world can
+ * still run on WebGL2, but the canvas is bound to WebGPU for life, so getting
+ * there takes a reload with `?renderer=webgl` (not stored: the next visit tries
+ * WebGPU again). `autoReload` does it at once; otherwise the banner offers it.
+ *
+ * @returns true when the page is reloading.
+ */
+export function stopGraphics(
+    detail: string,
+    opts: { offerWebGL2: boolean; autoReload: boolean }
+): boolean {
+    let webglUrl: string | null = null;
+    if (opts.offerWebGL2) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('renderer', 'webgl');
+        webglUrl = url.href;
+    }
+    if (webglUrl && opts.autoReload) {
+        console.warn(`[GPUContext] ${detail} — reloading on WebGL2`);
+        window.location.replace(webglUrl);
+        return true;
+    }
+    showGraphicsStoppedBanner(detail, webglUrl);
+    return false;
+}
 
 /** Banner text. Shown once recovery has failed; only a reload helps then. */
 export const GRAPHICS_STOPPED_LABEL = 'Graphics stopped';
@@ -287,7 +323,7 @@ export const GRAPHICS_STOPPED_LABEL = 'Graphics stopped';
  * Loss notice, styled after the existing renderer badge
  * (`src/ui/mode-badge.ts`) — a fixed pill, no modal, no input capture.
  */
-export function showGraphicsStoppedBanner(detail: string): void {
+export function showGraphicsStoppedBanner(detail: string, webglUrl: string | null = null): void {
     if (typeof document === 'undefined' || !document.body) return;
     if (document.getElementById('gpu-device-lost-banner')) return;
 
@@ -324,7 +360,7 @@ export function showGraphicsStoppedBanner(detail: string): void {
 
     const reload = document.createElement('button');
     reload.type = 'button';
-    reload.textContent = 'Reload';
+    reload.textContent = webglUrl ? 'Reload with WebGL2' : 'Reload';
     Object.assign(reload.style, {
         font: 'inherit',
         cursor: 'pointer',
@@ -334,7 +370,10 @@ export function showGraphicsStoppedBanner(detail: string): void {
         background: 'rgba(255, 255, 255, 0.7)',
         color: '#3b1020',
     });
-    reload.addEventListener('click', () => window.location.reload());
+    reload.addEventListener('click', () => {
+        if (webglUrl) window.location.replace(webglUrl);
+        else window.location.reload();
+    });
     banner.appendChild(reload);
 
     document.body.appendChild(banner);
