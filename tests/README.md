@@ -86,7 +86,7 @@ This test:
 
 **Exit code**: `0` on pass, `1` on fail
 
-**Note**: Warnings (e.g., `CloudBatcher` capacity warnings) are OK and don't cause failure. Only errors fail the test.
+**Note**: Warnings are OK and don't cause failure. Only errors fail the test.
 
 #### WebGL2 fallback smoke (`RENDERER=webgl`)
 
@@ -286,7 +286,7 @@ See [`tools/visual-regression/README.md`](../tools/visual-regression/README.md) 
 
 ### CloudBatcher capacity warnings
 
-The smoke test may show many `WARNING: [CloudBatcher] Max capacity reached` messages. These are expected and do not cause test failure. They indicate the cloud system reached its allocation limit during world generation, which is normal.
+`[CloudBatcher] Max capacity reached` is not expected during boot. Each pool is shared over the clouds the world plans to spawn; if the warning appears, spawn counts have outgrown `PLANNED_SKY_CLOUDS` / `PLANNED_WALKABLE_CLOUDS` in `src/foliage/cloud-batcher.ts` (`tests/cloud-capacity.test.ts` checks them).
 
 ### Audio worklet warnings
 

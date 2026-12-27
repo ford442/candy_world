@@ -61,7 +61,11 @@ function createCloudMaterial() {
     // Squash Y down, Bulge XZ out + velocity impact (#1254: juicy jump-through)
     const baseSquash = playerStrength.mul(0.6); // Max 60% squash at rest
     // Fast vertical movement (jumping / landing) adds extra squash
-    const verticalVelSquash = uPlayerVelocity.y.abs().mul(0.015).mul(playerStrength).clamp(0.0, 0.4);
+    const verticalVelSquash = uPlayerVelocity.y
+        .abs()
+        .mul(0.015)
+        .mul(playerStrength)
+        .clamp(0.0, 0.4);
     const playerSquashAmount = baseSquash.add(verticalVelSquash);
     const playerSquishScale = vec3(
         float(1.0).add(playerSquashAmount.mul(0.5)), // Expand X
@@ -74,7 +78,10 @@ function createCloudMaterial() {
     // shearing or squashing it directly tore the puffs across the sky.
     const puffMatrix = instanceMatrixNode().toVar();
     const puffCentre = puffMatrix.mul(vec4(0.0, 0.0, 0.0, 1.0)).xyz.toVar();
-    const puffScale = puffMatrix.mul(vec4(1.0, 0.0, 0.0, 0.0)).xyz.length().toVar();
+    const puffScale = puffMatrix
+        .mul(vec4(1.0, 0.0, 0.0, 0.0))
+        .xyz.length()
+        .toVar();
     const puffPos = positionLocal.sub(puffCentre).div(puffScale).toVar();
 
     // 2. Wind Shearing (Clouds drift faster at the top)
@@ -128,7 +135,10 @@ function createCloudMaterial() {
     // Apply Fluff Displacement along Normal
     // Audio-reactive puff intensity during deformation
     const puffIntensity = float(1.0).add(uAudioHigh.mul(0.8));
-    const fluffOffset = normalLocal.normalize().mul(shapeNoise.mul(displacementStrength)).mul(puffIntensity);
+    const fluffOffset = normalLocal
+        .normalize()
+        .mul(shapeNoise.mul(displacementStrength))
+        .mul(puffIntensity);
 
     // ⚡ OPTIMIZATION: TSL Floating Animation (Replaces CPU update)
     // Use world X/Z as phase seed for coherent bobbing
@@ -272,7 +282,32 @@ import { candyIris, rainbowCloudGlow, rainbowCloudSheenBoost } from './rainbow.t
 import { uSkyDarkness, uTwilight } from './sky.ts';
 
 // --- Cloud Batcher ---
-const MAX_PUFFS = getCIAdjustedCount(400, 0.1, 50); // Reduced from 1000 for WebGPU uniform buffer limits (64KB max)
+/** 1000 mat4s (64,000 bytes) stay inside the 64KB uniform buffer both backends read them from. */
+const MAX_PUFFS = 1000;
+/** Fewest puffs that still read as a cloud. */
+const MIN_PUFFS = 3;
+/** Average puffs createCloud asks for (12-19). Too low a value starves the last clouds. */
+const TYPICAL_PUFFS = 15.5;
+/** Largest puff growth that makes up for a thinned cloud. */
+const MAX_PUFF_GROWTH = 1.6;
+
+/**
+ * Clouds each pool must hold at once. The Full World asks for about 1,900 puffs
+ * per pool, so register() shares the pool over this many clouds instead of
+ * serving the first ~20 in full and dropping the rest.
+ * Raise these with the spawn counts (tests/cloud-capacity.test.ts checks them).
+ */
+/** Sky layer (up to 150) plus cosmetic procedural extras. */
+export const PLANNED_SKY_CLOUDS = 184;
+/** assets/map.json (97), stairs (8), mist ring (4), walkable procedural extras. */
+export const PLANNED_WALKABLE_CLOUDS = 140;
+
+/** Pool size on this device; never below MIN_PUFFS for every planned cloud. */
+function poolCapacity(plannedClouds: number): number {
+    // 1250 so the 'medium' memory tier (x0.8) still gets the full pool.
+    return Math.min(MAX_PUFFS, getCIAdjustedCount(1250, 0.1, plannedClouds * MIN_PUFFS));
+}
+
 const _scratchMat = new THREE.Matrix4();
 const _scratchWorldMat = new THREE.Matrix4();
 const _scratchPos = new THREE.Vector3();
@@ -319,21 +354,36 @@ class CloudPuffBatcher extends InstancedBatcher<CloudPuffRecord> {
 
     protected step(_ctx: FrameContext): void {}
 
-    init(): void { this.ensureMesh(); }
+    init(): void {
+        this.ensureMesh();
+    }
 
     createRecord(cloud: THREE.Object3D, puff: THREE.Matrix4): CloudPuffRecord {
-        const record = { cloud, puff, matrix: new Float32Array(16), walkable: cloud.userData.isWalkable ? 1 : 0 };
+        const record = {
+            cloud,
+            puff,
+            matrix: new Float32Array(16),
+            walkable: cloud.userData.isWalkable ? 1 : 0,
+        };
         this.updateRecordMatrix(record);
         return record;
     }
 
     private updateRecordMatrix(record: CloudPuffRecord): void {
-        _scratchWorldMat.compose(record.cloud.position, record.cloud.quaternion, record.cloud.scale);
+        _scratchWorldMat.compose(
+            record.cloud.position,
+            record.cloud.quaternion,
+            record.cloud.scale
+        );
         _scratchMat.multiplyMatrices(_scratchWorldMat, record.puff).toArray(record.matrix);
     }
 
     updateCloud(cloud: THREE.Object3D): void {
-        for (let i = cloud.userData.batchStart; i < cloud.userData.batchStart + cloud.userData.batchCount; i++) {
+        for (
+            let i = cloud.userData.batchStart;
+            i < cloud.userData.batchStart + cloud.userData.batchCount;
+            i++
+        ) {
             const record = this.recordAt(i);
             if (!record) continue;
             this.updateRecordMatrix(record);
@@ -368,28 +418,42 @@ export class CloudBatcher {
 
     public static getInstance(): CloudBatcher {
         if (!CloudBatcher.instance) {
-            CloudBatcher.instance = new CloudBatcher();
+            CloudBatcher.instance = new CloudBatcher(
+                poolCapacity(PLANNED_SKY_CLOUDS),
+                PLANNED_SKY_CLOUDS
+            );
         }
         return CloudBatcher.instance;
     }
 
     public static getWalkableInstance(): CloudBatcher {
         if (!CloudBatcher.walkableInstance) {
-            CloudBatcher.walkableInstance = new CloudBatcher();
+            CloudBatcher.walkableInstance = new CloudBatcher(
+                poolCapacity(PLANNED_WALKABLE_CLOUDS),
+                PLANNED_WALKABLE_CLOUDS
+            );
         }
         return CloudBatcher.walkableInstance;
     }
     initialized: boolean;
     count: number;
     private readonly puffs: CloudPuffBatcher;
-    get mesh(): THREE.InstancedMesh | null { return this.puffs.mesh; }
+    get mesh(): THREE.InstancedMesh | null {
+        return this.puffs.mesh;
+    }
     clouds: any[]; // Logic objects
-    get isWalkableAttribute(): THREE.InstancedBufferAttribute | null { return this.puffs.isWalkableAttribute; }
+    get isWalkableAttribute(): THREE.InstancedBufferAttribute | null {
+        return this.puffs.isWalkableAttribute;
+    }
     dropped = 0;
     private _cullPositions: Float32Array | null = null;
     private _cullFlags: Float32Array | null = null;
 
-    constructor(capacity: number = MAX_PUFFS) {
+    private readonly plannedClouds: number;
+
+    /** @param plannedClouds clouds the pool is shared over; 0 gives each cloud the puffs it asks for. */
+    constructor(capacity: number = MAX_PUFFS, plannedClouds: number = 0) {
+        this.plannedClouds = plannedClouds;
         this.initialized = false;
         this.count = 0;
         this.puffs = new CloudPuffBatcher(capacity);
@@ -404,13 +468,31 @@ export class CloudBatcher {
         console.log(`[CloudBatcher] Initialized with capacity ${this.puffs.maxInstances}`);
     }
 
+    /** Puffs for the next cloud: its share of the pool, leaving MIN_PUFFS for each planned cloud still to come. */
+    private allotPuffs(requested: number): number {
+        if (this.plannedClouds === 0 || requested <= MIN_PUFFS) return requested;
+        const remaining = this.plannedClouds - this.clouds.length;
+        if (remaining <= 0) return MIN_PUFFS;
+        const free = this.puffs.maxInstances - this.count;
+        const share = Math.floor((requested * free) / (remaining * TYPICAL_PUFFS));
+        const unreserved = free - (remaining - 1) * MIN_PUFFS;
+        return Math.max(MIN_PUFFS, Math.min(requested, share, unreserved));
+    }
+
     register(cloudGroup: any, options: any = {}) {
         if (!this.initialized) this.init();
-        const { scale = 1.0, puffCount = 12 + Math.floor(Math.random() * 8) } = options;
+        const { scale = 1.0, puffCount: requestedPuffs = 12 + Math.floor(Math.random() * 8) } =
+            options;
 
         if (this.clouds.includes(cloudGroup)) return cloudGroup.userData.batchStart;
+        const puffCount = this.allotPuffs(requestedPuffs);
+        // Fewer puffs, each larger, so a thinned cloud covers about the same area.
+        const puffGrowth = Math.min(MAX_PUFF_GROWTH, Math.sqrt(requestedPuffs / puffCount));
         if (this.count + puffCount > this.puffs.maxInstances) {
-            if (this.dropped++ === 0) console.warn(`[CloudBatcher] Max capacity reached (${this.count} / ${this.puffs.maxInstances})`);
+            if (this.dropped++ === 0)
+                console.warn(
+                    `[CloudBatcher] Max capacity reached (${this.count} / ${this.puffs.maxInstances})`
+                );
             return -1;
         }
 
@@ -435,7 +517,7 @@ export class CloudBatcher {
             const distFromCenter = _scratchObject3D.position.length();
             const sizeBase = 1.0 - (distFromCenter / (3.5 * scale)) * 0.5;
             const puffScaleRandom = 0.5 + Math.random() * 1.0;
-            const finalPuffScale = Math.max(0.2, sizeBase * puffScaleRandom * scale);
+            const finalPuffScale = Math.max(0.2, sizeBase * puffScaleRandom * scale) * puffGrowth;
 
             _scratchObject3D.scale.setScalar(finalPuffScale);
             _scratchObject3D.rotation.set(
@@ -469,7 +551,6 @@ export class CloudBatcher {
         return startIndex;
     }
 
-
     removeInstance(cloudGroup: any) {
         if (!this.initialized || !this.mesh) return;
 
@@ -477,7 +558,14 @@ export class CloudBatcher {
         if (indexToRemove === -1) return;
         const start = cloudGroup.userData.batchStart;
         const count = cloudGroup.userData.batchCount;
-        if (!Number.isInteger(start) || !Number.isInteger(count) || start < 0 || count < 0 || start + count > this.count) return;
+        if (
+            !Number.isInteger(start) ||
+            !Number.isInteger(count) ||
+            start < 0 ||
+            count < 0 ||
+            start + count > this.count
+        )
+            return;
         this.clouds.splice(indexToRemove, 1);
         cloudGroup.userData.batchStart = undefined;
         cloudGroup.userData.batchCount = undefined;
