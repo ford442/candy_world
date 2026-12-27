@@ -39,7 +39,10 @@ test('walkable pool holds the whole map, stairs, ring and extras', () => {
     const mapClouds = (map.entities ?? map).filter((e: { type: string }) => e.type === 'cloud');
     assert.ok(mapClouds.length > 0);
     const demand =
-        mapClouds.length + CLOUD_ARCHIPELAGO.platforms + SKY_ISLANDS.cloudRingCount + walkableExtras;
+        mapClouds.length +
+        CLOUD_ARCHIPELAGO.platforms +
+        SKY_ISLANDS.cloudRingCount +
+        walkableExtras;
     assert.ok(demand <= PLANNED_WALKABLE_CLOUDS, `demand ${demand} exceeds the plan`);
 
     const b = CloudBatcher.getWalkableInstance();
