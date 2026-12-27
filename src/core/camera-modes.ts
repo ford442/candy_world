@@ -55,6 +55,7 @@ export function setExploreOrbitFlag(active: boolean): void {
     const target = window as Window & { __devOrbitActive?: boolean; __exploreActive?: boolean };
     target.__devOrbitActive = active;
     target.__exploreActive = active;
+    document.body.classList.toggle('explore-active', active);
 }
 
 export function isExploreActive(): boolean {

@@ -4,7 +4,7 @@
     bottom: 24px;
     left: 50%;
     transform: translateX(-50%);
-    display: flex;
+    display: none; /* touch only, see below */
     flex-direction: column;
     align-items: center;
     gap: 0;
@@ -12,6 +12,22 @@
     user-select: none;
     -webkit-user-select: none;
     pointer-events: none; /* container is transparent; only buttons catch events */
+}
+
+/* Shown on touch-first devices, and while touch is the last device used
+   (`touch-input`, set in init-input.ts). */
+@media (hover: none) and (pointer: coarse) {
+    #dpad-controls {
+        display: flex;
+    }
+}
+body.touch-input #dpad-controls {
+    display: flex;
+}
+
+/* The orbit camera ignores it (`explore-active`, set in camera-modes.ts). */
+body.explore-active #dpad-controls {
+    display: none;
 }
 
 .dpad-middle-row {

@@ -25,6 +25,7 @@ import {
 } from '../src/core/input/actions/touch.ts';
 import { keyStates } from '../src/core/input/input-types.ts';
 import { chargeFromHold } from '../src/systems/snowball/ballistics.ts';
+import { installTouchLock } from '../src/core/input/input/touch-session.ts';
 import { ThrowCharge } from '../src/systems/snowball/feel.ts';
 import {
     AIM_DEADZONE,
@@ -456,6 +457,49 @@ console.log('\nSnowball throw button: ui:throw is fire on touch (#2209)');
         thrown.length === 1 && Math.abs(thrown[0] - chargeFromHold(0.5)) < 0.02,
         thrown.join()
     );
+}
+
+console.log('\nReal pointer lock refused: handled, not an unhandled rejection');
+{
+    const g = globalThis as { document?: unknown };
+    const hadDocument = 'document' in g;
+    const savedDocument = g.document;
+    // The announcer adopts existing live regions, so one stub element is enough DOM.
+    g.document = {
+        pointerLockElement: null,
+        getElementById: () => ({ textContent: '' }),
+        addEventListener: () => {},
+    };
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+
+    let requests = 0;
+    const originalLock = () => {};
+    const controls = {
+        isLocked: false,
+        domElement: {
+            requestPointerLock: () => {
+                requests++;
+                return Promise.reject(new Error('WrongDocumentError'));
+            },
+        },
+        lock: originalLock,
+        unlock: () => {},
+        dispatchEvent: () => {},
+    };
+    input.setDevice('kbm');
+    const restore = installTouchLock(controls as unknown as Parameters<typeof installTouchLock>[0]);
+    controls.lock();
+    await new Promise((r) => setTimeout(r, 20));
+    check('lock() asks for real pointer lock', requests === 1);
+    check('the refusal is caught', unhandled.length === 0, unhandled.join());
+    restore();
+    check('cleanup restores the original lock()', controls.lock === originalLock);
+
+    process.off('unhandledRejection', onUnhandled);
+    if (hadDocument) g.document = savedDocument;
+    else delete g.document;
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
