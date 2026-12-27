@@ -43,7 +43,8 @@ export function showRuntimeErrorOverlay(message: string): void {
         el.id = OVERLAY_ID;
         el.setAttribute('role', 'alert');
         el.style.cssText =
-            'position:fixed;right:16px;bottom:16px;max-width:min(420px,calc(100vw - 32px));' +
+            // bottom: above the ability HUD, so its icons stay visible and clickable.
+            'position:fixed;right:16px;bottom:88px;max-width:min(420px,calc(100vw - 32px));' +
             'z-index:100000;padding:12px 14px;border-radius:12px;font:14px/1.4 system-ui,sans-serif;' +
             'background:#fff0f6;color:#5a1035;border:2px solid #ff8fbf;box-shadow:0 6px 24px rgba(0,0,0,.25)';
         document.body.appendChild(el);

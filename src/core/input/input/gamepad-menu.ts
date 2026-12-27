@@ -16,7 +16,6 @@
  * click or key; then the menu stays open and says to click.
  */
 
-import { announce } from '../../../ui/announcer.ts';
 import { input } from '../actions/index.ts';
 import type { InputSession } from './session.ts';
 
@@ -88,14 +87,7 @@ function sendEscape(): void {
 function resume(session: InputSession): void {
     // Still generating the world: the start button is disabled, as for a click.
     if (session.startButton?.disabled) return;
-    const el = session.controls.domElement as HTMLElement | null;
-    try {
-        // Older browsers return nothing instead of a promise.
-        const p: Promise<void> | undefined = el?.requestPointerLock();
-        p?.catch(() => announce('Click or press Enter to resume', 'assertive'));
-    } catch {
-        announce('Click or press Enter to resume', 'assertive');
-    }
+    session.controls.lock();
 }
 
 export function bindGamepadMenu(session: InputSession): () => void {
@@ -109,7 +101,6 @@ export function bindGamepadMenu(session: InputSession): () => void {
         input.onPress('menu.prev', () => moveFocus(session, -1), { repeat: true }),
         input.onPress('menu.confirm', () => {
             const el = document.activeElement;
-            // The start button's own click locks without catching a refusal.
             if (el === session.startButton) resume(session);
             else if (el instanceof HTMLElement && el !== document.body) el.click();
             else moveFocus(session, 1);

@@ -400,9 +400,11 @@ mouse. `isPlayLocked()` answers "is the player in the game" for both kinds;
 joystick under the thumb and holds the ⏸ and 🎨 buttons. `initInput()` sets
 `body.touch-input` while the last device is touch: the overlay shows then,
 hides when a key, the mouse or a pad is used, and comes back on the next touch.
-It also hides under menus, photo mode and the gizmo. The HUD D-pad and ability
-slots stay as they were; they press `ui:` sources with the device of the
-finger or mouse that pressed them.
+It also hides under menus, photo mode and the gizmo. The HUD D-pad shows only
+on touch-first screens or while `body.touch-input` is set, and never in Explore
+or photo mode (`body.explore-active`); see `styles/dpad.css`. It and the ability
+slots press `ui:` sources with the device of the finger or mouse that pressed
+them.
 
 ## Radial build palette
 

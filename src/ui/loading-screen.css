@@ -473,7 +473,7 @@
 .phase-indicator {
   display: flex;
   align-items: center;
-  gap: var(--spacing-xs);
+  gap: 6px; /* clears the active dot's pulse and glow */
   padding: var(--spacing-xs) var(--spacing-sm);
   border-radius: var(--radius-full);
   background: rgba(255, 255, 255, 0.4);
@@ -498,6 +498,7 @@
 }
 
 .phase-dot {
+  flex: none;
   width: 10px;
   height: 10px;
   border-radius: var(--radius-full);
@@ -508,7 +509,7 @@
 
 .phase-indicator.active .phase-dot {
   background: conic-gradient(var(--progress-fill-start) var(--phase-progress), #ccc var(--phase-progress));
-  box-shadow: 0 0 8px var(--progress-fill-start);
+  box-shadow: 0 0 4px var(--progress-fill-start);
   animation: pulse-dot 1.5s infinite;
 }
 
@@ -523,7 +524,7 @@
 
 @keyframes pulse-dot {
   0%, 100% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(1.2); opacity: 0.8; }
+  50% { transform: scale(1.1); opacity: 0.8; }
 }
 
 @keyframes complete-pop {

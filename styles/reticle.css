@@ -17,6 +17,13 @@
     mix-blend-mode: difference;
 }
 
+/* No crosshair over the start / pause overlay. Every open/close path sets the
+   overlay's inline `display`, and both elements follow it in <body>. */
+#instructions:not([style*='display: none']) ~ #game-reticle,
+#instructions:not([style*='display: none']) ~ #reticle-label {
+    visibility: hidden;
+}
+
 /* Hover State - "Hot Pink Pop" */
 #game-reticle.hover {
     transform: translate(-50%, -50%) scale(3);
