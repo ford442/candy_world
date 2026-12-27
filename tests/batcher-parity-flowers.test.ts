@@ -169,3 +169,25 @@ test('simple flower capacity drops are counted and warned once', () => {
         b.dispose();
     }
 });
+
+test('simple flower pollen reads only attributes its geometry has', () => {
+    // A missing one is a constant 0 in the shader (plus a warning from three).
+    const b = new SimpleFlowerBatcher();
+    try {
+        b.init();
+        const { geometry, material } = b.pollenPoints!;
+        const read = new Set<string>();
+        for (const value of Object.values(material)) {
+            const node = value as { isNode?: boolean; traverse?: (cb: (n: object) => void) => void } | null;
+            if (!node?.isNode) continue;
+            node.traverse!((n) => {
+                const name = (n as { _attributeName?: string })._attributeName;
+                if (name) read.add(name);
+            });
+        }
+        assert.ok(read.has('offset'), 'the walk reaches the position graph');
+        for (const name of read) assert.ok(geometry.hasAttribute(name), `geometry lacks "${name}"`);
+    } finally {
+        b.dispose();
+    }
+});

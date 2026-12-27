@@ -31,6 +31,7 @@ import {
 } from '../rendering/renderer-mode.ts';
 import { applyShadowSoftness } from '../rendering/shadow-softness.ts';
 import { installViewport } from '../rendering/viewport.ts';
+import { isWebGL2Available } from '../rendering/webgl2-available.ts';
 import { getInitialFogDistances } from '../systems/environment/atmosphere-fog.ts';
 import { getGroundHeight } from '../systems/ground-system.ts';
 import {
@@ -199,18 +200,10 @@ export interface CreateRendererResult {
 }
 
 /** Probe stages that already claimed a `webgpu` context on the world canvas. */
-const STAGES_HOLDING_WEBGPU_CONTEXT = new Set(['configure', 'pipeline']);
+const STAGES_HOLDING_WEBGPU_CONTEXT = new Set(['configure', 'pipeline', 'present']);
 
-function isWebGL2Available(): boolean {
-    try {
-        const gl = document.createElement('canvas').getContext('webgl2');
-        if (!gl) return false;
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return true;
-    } catch {
-        return false;
-    }
-}
+/** A failed `present` took the GPU channel down; how long to wait for its replacement. */
+const GPU_CHANNEL_RESTART_MS = 3000;
 
 /**
  * A canvas holds one context type for life. When the probe got as far as
@@ -231,9 +224,10 @@ function replaceCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
  */
 async function createWebGLRenderer(
     canvas: HTMLCanvasElement,
-    reason: string
+    reason: string,
+    waitMs = 0
 ): Promise<WebGPURenderer> {
-    if (!isWebGL2Available()) {
+    if (!(await isWebGL2Available(waitMs))) {
         throw new WebGPUUnavailableError(
             'webgl',
             `WebGL2 is unavailable too (${reason}) — this browser cannot render the world`
@@ -322,7 +316,11 @@ export async function createRenderer(
             ? replaceCanvas(canvas)
             : canvas;
         return {
-            renderer: await createWebGLRenderer(target, reason),
+            renderer: await createWebGLRenderer(
+                target,
+                reason,
+                err.stage === 'present' ? GPU_CHANNEL_RESTART_MS : 0
+            ),
             mode: 'webgl',
             requested: preference,
             fallbackReason: reason,

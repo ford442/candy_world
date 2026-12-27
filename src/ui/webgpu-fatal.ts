@@ -29,6 +29,8 @@ const STAGE_ADVICE: Record<string, string> = {
     configure: 'The GPU device could not be attached to the canvas.',
     pipeline:
         'The GPU device cannot compile compute shaders, which Candy World needs for foliage, culling and particles.',
+    present:
+        'The GPU device works but the browser could not show a frame drawn with it. Turn on hardware acceleration, or update your graphics driver.',
     renderer: 'The renderer failed to start on WebGPU, and this build will not fall back to WebGL.',
     webgl: 'WebGL2 could not start either. Turn on hardware acceleration in your browser settings, update your graphics driver, or try another browser.',
 };

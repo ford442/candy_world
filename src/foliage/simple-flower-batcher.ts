@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, color as tslColor, positionLocal, vec3, float, mx_noise_float, mix, sin, smoothstep, normalize, length, positionWorld, uv, distance, vec2, varyingProperty, add } from 'three/tsl';
+import { attribute, color as tslColor, positionLocal, vec3, float, mx_noise_float, mix, sin, smoothstep, normalize, length, positionWorld, varyingProperty, add } from 'three/tsl';
 import { PointsNodeMaterial } from 'three/webgpu';
 import { isGpuFoliageDefaultPath } from '../compute/gpu-foliage-flag.ts';
 import {
@@ -325,9 +325,10 @@ export class SimpleFlowerBatcher {
         const touchPulse = push.mul(0.15);
         (pollenMat as { sizeNode?: unknown }).sizeNode = float(0.05).add(audioPulse).add(touchPulse);
 
-        // Circular soft-disc mask using uv() to avoid the gl_PointCoord WGSL error.
-        const pollenCircle = smoothstep(float(0.5), float(0.2), distance(uv(), vec2(0.5, 0.5)));
-        pollenMat.opacityNode = float(0.8).mul(pollenCircle);
+        // No disc mask: a THREE.Points vertex is a single pixel on WebGPU and has
+        // no per-pixel uv(). Reading one here warned about the missing attribute
+        // and masked every grain to zero.
+        pollenMat.opacityNode = float(0.8);
 
         this.pollenPoints = new THREE.Points(pollenGeo, pollenMat);
         this.pollenPoints.frustumCulled = false; // Always update

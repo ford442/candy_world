@@ -16,9 +16,13 @@ need the node renderer.)
 | `adapter`                           | `requestAdapter()` resolved null (GPU blocklisted, old driver)           |
 | `device`                            | `requestDevice()` rejected                                               |
 | `canvas` / `configure` / `pipeline` | swap chain or compute could not start on this device                     |
+| `present`                           | the first frame shown kills the device (software / headless Chromium)    |
 
 If the probe got as far as `getContext('webgpu')`, `#glCanvas` is replaced by a fresh clone first
 (a canvas holds one context type for life).
+
+A WebGPU device that is lost later and cannot be recovered also ends here, through a reload with
+`?renderer=webgl` (see [Device-lost policy](./WEBGPU_CONTEXT.md#device-lost-policy)).
 
 It can also be forced (first match wins):
 

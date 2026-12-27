@@ -24,6 +24,8 @@ type TimestampType = 'render' | 'compute';
 interface TimestampRenderer {
     backend?: { trackTimestamp?: boolean };
     resolveTimestampsAsync?: (type?: TimestampType) => Promise<number | undefined>;
+    /** Set once the device is lost, cleared when recovery rebuilds the renderer. */
+    _isDeviceLost?: boolean;
 }
 
 export interface GpuFrameTimer {
@@ -53,6 +55,8 @@ export function createGpuFrameTimer(
 
     return {
         endFrame() {
+            // The frame loop outlives the device; a readback on it only rejects.
+            if (r._isDeviceLost === true) return;
             if (inFlight || ++frame % SAMPLE_INTERVAL_FRAMES !== 0) return;
             inFlight = true;
             void Promise.all([resolve('render'), resolve('compute')])

@@ -1,5 +1,6 @@
 import { runBootStage } from '../../debug/index.ts';
 import { initFaunaDebug } from '../../debug/tools-stub.ts';
+import { markWorldEntered } from '../../rendering/gpu-context.ts';
 import { isWebGLLiteMode } from '../../rendering/webgl-debug.ts';
 import { initFaunaSystem } from '../../systems/fauna/index.ts';
 import { globalLoadingManager } from '../../systems/loading-manager.ts';
@@ -233,6 +234,7 @@ export function setupStartScreen(ctx: MainContext): void {
         isGenerating = true;
         ctx.worldGenerationActive = true;
         console.log('[Startup] Entering world...', profile);
+        markWorldEntered();
 
         startButton.disabled = true;
         startButton.setAttribute('aria-busy', 'true');

@@ -366,8 +366,9 @@ the timer is a no-op and `gpuFrameTime` stays `null`.
    its pipeline and layout caches (they belonged to the dead device); each `ComputeParticleSystem`
    clears its GPU state and hides its points. A listener that throws is caught and logged — it
    cannot break the others.
-4. **Recovery**, unless the device was `destroyed` (nothing in the app destroys the shared device,
-   so that is a deliberate teardown, not a fault). The frame loop is paused (the scheduler runs
+4. **Recovery**, unless this page called `device.destroy()` (nothing in the app destroys the shared
+   device, so that is a deliberate teardown, not a fault). The call is tracked, not read off the
+   loss reason: Chromium also reports `destroyed` when its GPU channel dies. The frame loop is paused (the scheduler runs
    inside it), and `device-recovery.ts`, a lazy chunk, rebuilds the renderer **in place**: a new
    device from the same probe as boot (adapter → device → canvas configure → compute pipeline), a
    new backend on it, and `Renderer.init()` again on the same renderer object. Three's `init()`
@@ -381,16 +382,26 @@ the timer is a no-op and `gpuFrameTime` stays `null`.
    compute results, TRAA history — starts over. The GPU foliage animator stays on its CPU tier
    for the session.
 5. Two attempts, a second apart. Only when both fail (no adapter, a rejected device, a failed
-   `init()`, or on WebGL2 no `webglcontextrestored` within 10 s) does a banner appear, styled after
-   the renderer badge in `src/ui/mode-badge.ts`: a fixed `role="alert"` pill reading **Graphics
-   stopped —** with a **Reload** button. A fourth loss inside a minute of three recoveries goes
-   straight to the banner rather than chasing a GPU that keeps resetting.
+   `init()`, or on WebGL2 no `webglcontextrestored` within 10 s) does recovery give up. It also gives
+   up at once, without another rebuild, on a WebGPU loss within 10 s of the last recovery (that device
+   cannot draw this world) and on a fourth loss inside a minute of three recoveries. Then:
+    - on WebGPU, still on the start screen: the page reloads itself with `?renderer=webgl`. Nothing is
+      stored, so the next visit tries WebGPU again.
+    - in the world, or when WebGL2 is not available: a banner, styled after the renderer badge in
+      `src/ui/mode-badge.ts`, a fixed `role="alert"` pill reading **Graphics stopped —** with a
+      **Reload with WebGL2** (or plain **Reload**) button. Chromium blocks WebGL2 for a page that has
+      seen two GPU-process crashes, which is when the plain one shows.
+    - before `__sceneReady`: the startup error screen names the loss as well.
 6. Everything is logged at `warn` level and nothing throws. `window.__gpuContext` reports
    `recovering` and `recoveries`.
+7. A loss rejects every GPU promise in flight (`popErrorScope`, `mapAsync`, async pipelines), dozens
+   to hundreds at once, sometimes before `device.lost` settles. `gpu-loss-errors.ts` drops those from
+   `unhandledrejection` ahead of the startup, overlay and analytics handlers and counts them in
+   `window.__gpuContext.lossRejections`. Other rejections pass through.
 
 To check by hand, add `?debug_lose_device` (optionally `=<seconds>`, default 5): that long after
 the scene is up it calls `device.destroy()`, marked as simulated so recovery runs despite the
-`destroyed` reason. The world pauses for a moment and carries on; `window.__gpuContext.recoveries`
+page's own destroy. The world pauses for a moment and carries on; `window.__gpuContext.recoveries`
 becomes 1. A plain `game.renderer.backend.device.destroy()` in devtools is a real destroy: the
 banner appears and `window.__gpuContext.lost` stays `true`.
 
@@ -415,7 +426,7 @@ Each limit is logged as `granted/requested`.
 
 `window.__gpuContext` carries `backend`, `available`, `lost`, `lostReason`, `reason`,
 `powerPreference`, `requiredLimits`, `adapter`, `adapterName`, `limits`, `alpha`, `antialias` (canvas MSAA),
-`contextRestored` (WebGL2) and `errors` (`{ count, recent }`, see above).
+`contextRestored` (WebGL2), `lossRejections` and `errors` (`{ count, recent }`, see above).
 It is published from module load, so it is always readable — before arming it reports
 `available: false`. The smoke test asserts its shape on the WebGPU path.
 
@@ -432,6 +443,14 @@ and names the step that broke:
 | `device`    | `requestDevice()` grants the device, with the feature allowlist and our `requiredLimits` |
 | `configure` | the real world canvas configures as a swap chain                                         |
 | `pipeline`  | an empty `@compute` kernel compiles — culling, particles and gpu-chores all need this    |
+| `present`   | one cleared frame reaches the canvas and the device survives it (skipped in automation)  |
+
+`present` is there because every earlier stage passes on a browser whose compositor cannot share an
+image with WebGPU: headless or software Chromium without a matching ANGLE/Vulkan pair
+(`--use-angle=swiftshader --use-vulkan=swiftshader` is one that works). The first presented frame then
+kills the GPU channel and the device with it. Nothing the page draws matters; a bare clear does it.
+WebGL2 contexts are refused too until Chromium has reconnected, so this fallback waits up to 3 s for
+one. Automation runs skip the stage because their frame loop never presents.
 
 Any failure throws `WebGPUUnavailableError` (carrying `.stage`). `createRenderer()` catches it and
 boots `WebGPURenderer({ forceWebGL: true })` instead, then calls `settleWebGLContext(reason)` so
