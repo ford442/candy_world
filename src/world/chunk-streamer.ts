@@ -100,6 +100,8 @@ export class ChunkStreamer {
     private physicsDirty = false;
     private lastPhysicsRebuildAt = 0;
     private disposed = false;
+    /** loadSpawnPlayable() is mid-ring: update() must not claim its cells. */
+    private loadingSpawn = false;
     private spawnReadyCount = 0;
     private maxStreamSpawnMs = 0;
     private hitchCount = 0;
@@ -177,39 +179,48 @@ export class ChunkStreamer {
         radiusChunks = PLAY_SPAWN_RADIUS_CHUNKS,
         maxEntities = DEFAULT_SPAWN_ENTITY_CAP
     ): Promise<number> {
-        const spawnCell = worldToCell(CONFIG.player.spawnX, CONFIG.player.spawnZ, this.chunkSize);
-        const coords = ringCoords(spawnCell.x, spawnCell.z, radiusChunks);
-        let spawned = 0;
-
-        for (const { cx, cz } of coords) {
-            const cell = this.getOrRegisterCell(cx, cz);
-            if (cell.state !== CellState.UNLOADED) continue;
-
-            const ids = cell.assetIds;
-            if (ids.length === 0) {
-                cell.state = CellState.LOADED;
-                continue;
-            }
-            spawned += this.spawnChunkSync(cx, cz, cell, ids);
-            recordGenerationChunk();
-            await yieldControl();
-        }
-
-        if (spawned > maxEntities) {
-            console.warn(
-                `[ChunkStreamer] Spawn ring spawned ${spawned} entities (cap telemetry ${maxEntities}). Ring is fully ready before control.`
+        this.loadingSpawn = true;
+        try {
+            const spawnCell = worldToCell(
+                CONFIG.player.spawnX,
+                CONFIG.player.spawnZ,
+                this.chunkSize
             );
-        }
+            const coords = ringCoords(spawnCell.x, spawnCell.z, radiusChunks);
+            let spawned = 0;
 
-        this.lastCx = spawnCell.x;
-        this.lastCz = spawnCell.z;
-        // Anything that didn't fit the synchronous boot budget still needs to
-        // load even if the player never moves — background-enqueue it now
-        // rather than waiting for a chunk-boundary crossing that may not come.
-        this.enqueueChunkLoads(spawnCell.x, spawnCell.z);
-        this.spawnReadyCount = spawned;
-        this.publishTelemetry();
-        return spawned;
+            for (const { cx, cz } of coords) {
+                const cell = this.getOrRegisterCell(cx, cz);
+                if (cell.state !== CellState.UNLOADED) continue;
+
+                const ids = cell.assetIds;
+                if (ids.length === 0) {
+                    cell.state = CellState.LOADED;
+                    continue;
+                }
+                spawned += this.spawnChunkSync(cx, cz, cell, ids);
+                recordGenerationChunk();
+                await yieldControl();
+            }
+
+            if (spawned > maxEntities) {
+                console.warn(
+                    `[ChunkStreamer] Spawn ring spawned ${spawned} entities (cap telemetry ${maxEntities}). Ring is fully ready before control.`
+                );
+            }
+
+            this.lastCx = spawnCell.x;
+            this.lastCz = spawnCell.z;
+            // Anything that didn't fit the synchronous boot budget still needs to
+            // load even if the player never moves — background-enqueue it now
+            // rather than waiting for a chunk-boundary crossing that may not come.
+            this.enqueueChunkLoads(spawnCell.x, spawnCell.z);
+            this.spawnReadyCount = spawned;
+            this.publishTelemetry();
+            return spawned;
+        } finally {
+            this.loadingSpawn = false;
+        }
     }
 
     private spawnChunkSync(cx: number, cz: number, cell: GridCell, ids: readonly string[]): number {
@@ -290,7 +301,9 @@ export class ChunkStreamer {
      * two Math.floor calls and an equality check.
      */
     update(position: { x: number; z: number }): void {
-        if (this.disposed) return;
+        // Frames run between loadSpawnPlayable()'s yields. With lastCx still unset
+        // this would enqueue the rest of the spawn ring out from under it.
+        if (this.disposed || this.loadingSpawn) return;
         const cx = Math.floor(position.x / this.chunkSize);
         const cz = Math.floor(position.z / this.chunkSize);
 
