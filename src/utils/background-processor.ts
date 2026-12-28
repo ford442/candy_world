@@ -17,6 +17,11 @@ import { isAutomation } from '../core/platform/run-mode.ts';
  *
  * Under high JS-heap pressure the budget is cut further and we briefly yield
  * so the GC can reclaim memory instead of locking the tab during load.
+ *
+ * Lifecycle: tasks queued before the first start() wait for it. After that the
+ * queue restarts itself whenever a task arrives while idle (chunk and
+ * decorator streaming), until stop(), clear() or resetCounters().
+ * onComplete/onProgress describe only the run start() began, not later bursts.
  */
 
 export interface DeferredTask {
@@ -79,6 +84,12 @@ function yieldForMemoryPressure(): Promise<void> {
 export class BackgroundProcessor {
     private queue: DeferredTask[] = [];
     private isRunning: boolean = false;
+    /** start() has been called: an idle queue restarts on enqueue(). */
+    private started: boolean = false;
+    /** The current start() has not reported completion yet. */
+    private completionPending: boolean = false;
+    /** Bumped by stop/clear/reset so an older processing loop bails out. */
+    private epoch: number = 0;
     private maxMsPerFrame: number;
     private onCompleteCallback:
         ((completed: number, total: number, failed: number) => void) | null = null;
@@ -108,18 +119,30 @@ export class BackgroundProcessor {
             }
         }
         this.totalTasks++;
+
+        if (this.started && !this.isRunning) this.restart();
+    }
+
+    /** Tasks waiting to run. */
+    public get queueLength(): number {
+        return this.queue.length;
+    }
+
+    /** True while a processing pass is scheduled or in flight. */
+    public get running(): boolean {
+        return this.isRunning;
     }
 
     /**
-     * Set a callback for when the queue is fully processed.
-     * Receives (completed, total, failed) counts.
+     * Set a callback for when the queue is first emptied after start().
+     * Fires once per start(). Receives (completed, total, failed) counts.
      */
     public onComplete(callback: (completed: number, total: number, failed: number) => void): void {
         this.onCompleteCallback = callback;
     }
 
     /**
-     * Set a callback for progress updates
+     * Set a callback for progress updates. Silent once onComplete has fired.
      */
     public onProgress(callback: (completed: number, total: number) => void): void {
         this.onProgressCallback = callback;
@@ -129,29 +152,11 @@ export class BackgroundProcessor {
      * Start processing the queue
      */
     public async start(): Promise<void> {
-        if (isAutomation()) {
-            log.info('BackgroundProcessor', 'CI/Headless mode detected, running synchronously.');
-            while (this.queue.length > 0) {
-                const task = this.queue.shift();
-                if (task) {
-                    try {
-                        const result = task.execute();
-                        if (result instanceof Promise) {
-                            await result;
-                        }
-                        this.completedTasks++;
-                    } catch (e) {
-                        log.error('BackgroundProcessor', `Error executing task ${task.id}:`, e);
-                        this.failedTasks++;
-                    }
-                }
-            }
-            this.onCompleteCallback?.(this.completedTasks, this.totalTasks, this.failedTasks);
-            return;
-        }
+        this.started = true;
+        this.completionPending = true;
         if (this.isRunning) return;
         if (this.queue.length === 0) {
-            this.onCompleteCallback?.(this.completedTasks, this.totalTasks, this.failedTasks);
+            this.complete();
             return;
         }
         this.isRunning = true;
@@ -160,35 +165,44 @@ export class BackgroundProcessor {
         log.info('BackgroundProcessor', `Starting with ${this.queue.length} tasks`);
 
         if (isAutomation()) {
-            log.info(
-                'BackgroundProcessor',
-                `CI bypass: Synchronously processing ${this.queue.length} tasks...`
-            );
-
-            // We create an async wrapper so we can await the tasks without making start() return a Promise
-            const processAllSync = async () => {
-                while (this.queue.length > 0) {
-                    const task = this.queue.shift()!;
-                    try {
-                        const result = task.execute();
-                        if (result instanceof Promise) {
-                            await result;
-                        }
-                        this.completedTasks++;
-                    } catch (e) {
-                        log.error('BackgroundProcessor', `Error executing task ${task.id}:`, e);
-                        maybeRecordBackgroundFailure(task.id, e);
-                        this.failedTasks++;
-                    }
-                }
-                this.complete();
-            };
-
-            processAllSync();
+            log.info('BackgroundProcessor', 'CI/Headless mode detected, running synchronously.');
+            await this.drain(this.epoch);
             return;
         }
 
         this.scheduleNext();
+    }
+
+    /** Pick the queue back up for tasks that arrived after it went idle. */
+    private restart(): void {
+        this.isRunning = true;
+        if (isAutomation()) {
+            const epoch = this.epoch;
+            // A microtask, so a caller's enqueue loop finishes (and priorities
+            // apply) before anything runs.
+            queueMicrotask(() => void this.drain(epoch));
+        } else {
+            this.scheduleNext();
+        }
+    }
+
+    /** Automation: run everything now, without frame budgeting. */
+    private async drain(epoch: number): Promise<void> {
+        while (epoch === this.epoch && this.queue.length > 0) {
+            const task = this.queue.shift()!;
+            try {
+                const result = task.execute();
+                if (result instanceof Promise) {
+                    await result;
+                }
+                this.completedTasks++;
+            } catch (e) {
+                log.error('BackgroundProcessor', `Error executing task ${task.id}:`, e);
+                maybeRecordBackgroundFailure(task.id, e);
+                this.failedTasks++;
+            }
+        }
+        if (epoch === this.epoch) this.complete();
     }
 
     /** Current number of failed tasks (readable mid-run for progress reporting). */
@@ -209,9 +223,15 @@ export class BackgroundProcessor {
     }
 
     /**
-     * Stop processing immediately (pauses execution)
+     * Stop processing immediately (pauses execution until start())
      */
     public stop(): void {
+        this.halt();
+    }
+
+    private halt(): void {
+        this.epoch++;
+        this.started = false;
         this.isRunning = false;
     }
 
@@ -219,6 +239,7 @@ export class BackgroundProcessor {
      * Schedule the next processing callback using the best available API.
      */
     private scheduleNext(): void {
+        const epoch = this.epoch;
         if (hasIdleCallback) {
             requestIdleCallback(
                 (deadline) => {
@@ -226,13 +247,13 @@ export class BackgroundProcessor {
                     // still makes forward progress instead of spinning with zero work done.
                     const aware = memoryAwareBudget(this.maxMsPerFrame);
                     const budget = Math.max(1, Math.min(deadline.timeRemaining() || aware, aware));
-                    this.processChunk(budget);
+                    this.processChunk(budget, epoch);
                 },
                 { timeout: getJsHeapUsageRatio() >= 0.65 ? 250 : 500 }
             );
         } else {
             requestAnimationFrame(() => {
-                this.processChunk(memoryAwareBudget(this.maxMsPerFrame));
+                this.processChunk(memoryAwareBudget(this.maxMsPerFrame), epoch);
             });
         }
     }
@@ -242,8 +263,8 @@ export class BackgroundProcessor {
      * Always processes at least one task per call so the queue makes forward
      * progress even when the budget is tight (e.g. forced idle callback).
      */
-    private async processChunk(budgetMs: number): Promise<void> {
-        if (!this.isRunning) return;
+    private async processChunk(budgetMs: number, epoch: number): Promise<void> {
+        if (epoch !== this.epoch) return;
 
         if (this.queue.length === 0) {
             this.complete();
@@ -253,6 +274,7 @@ export class BackgroundProcessor {
         // Under heavy heap pressure, pause a frame before more allocations.
         if (getJsHeapUsageRatio() >= 0.7) {
             await yieldForMemoryPressure();
+            if (epoch !== this.epoch) return;
         }
 
         const chunkStart = performance.now();
@@ -260,7 +282,7 @@ export class BackgroundProcessor {
         // On critical heap pressure, process at most one heavy task per slot.
         const maxTasksThisChunk = getJsHeapUsageRatio() >= 0.8 ? 1 : Number.POSITIVE_INFINITY;
 
-        while (this.queue.length > 0) {
+        while (epoch === this.epoch && this.queue.length > 0) {
             // Check budget only after we've done at least one task, so a forced
             // callback with timeRemaining()=0 still drains one entry per slot
             // rather than spinning forever without touching the queue.
@@ -297,12 +319,13 @@ export class BackgroundProcessor {
                 // counter stays in sync with totalTasks and onComplete fires correctly.
                 this.completedTasks++;
                 processed++;
-                if (this.onProgressCallback) {
+                if (this.completionPending && this.onProgressCallback) {
                     this.onProgressCallback(this.completedTasks, this.totalTasks);
                 }
             }
         }
 
+        if (epoch !== this.epoch) return;
         if (this.queue.length > 0) {
             this.scheduleNext();
         } else {
@@ -312,6 +335,8 @@ export class BackgroundProcessor {
 
     private complete(): void {
         this.isRunning = false;
+        if (!this.completionPending) return;
+        this.completionPending = false;
         log.info(
             'BackgroundProcessor',
             `Queue complete (${this.completedTasks}/${this.totalTasks}, ${this.failedTasks} failed)`
@@ -324,6 +349,7 @@ export class BackgroundProcessor {
      * Clear all pending tasks and reset counters.
      * Call before re-enqueuing a new generation run so totalTasks/completedTasks
      * start fresh and start() is not blocked by a stale isRunning=true state.
+     * New tasks then wait for the next start().
      */
     public clear(): void {
         this.queue = [];
@@ -331,7 +357,8 @@ export class BackgroundProcessor {
         this.completedTasks = 0;
         this.failedTasks = 0;
         this.startTimeMs = 0;
-        this.isRunning = false;
+        this.halt();
+        this.completionPending = false;
         this.onCompleteCallback = null;
         this.onProgressCallback = null;
     }
@@ -346,7 +373,8 @@ export class BackgroundProcessor {
         this.completedTasks = 0;
         this.failedTasks = 0;
         this.startTimeMs = 0;
-        this.isRunning = false;
+        this.halt();
+        this.completionPending = false;
         this.onCompleteCallback = null;
         this.onProgressCallback = null;
     }

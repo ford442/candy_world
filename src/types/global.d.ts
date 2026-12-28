@@ -66,6 +66,7 @@ declare global {
             };
         };
         __updateChunkStreamer?: (x: number, z: number) => void;
+        __backgroundQueue?: { readonly length: number; readonly running: boolean };
         __streamingTelemetry?: {
             spawnedCount: number;
             spawnReadyCount: number;
