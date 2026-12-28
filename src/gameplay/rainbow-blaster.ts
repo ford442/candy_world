@@ -28,6 +28,7 @@ import {
     type UniformNode,
 } from 'three/webgpu';
 import { getCelestialState } from '../core/cycle.ts';
+import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
 import { burstCandyDebris } from '../foliage/candy-debris-batcher.ts';
 import { spawnImpact } from '../foliage/impacts.ts';
 import {
@@ -373,10 +374,13 @@ class ProjectilePool {
         }
 
         let needsStateUpdate = false;
+        // With no compute pass (WebGL2), these CPU positions are what gets drawn.
+        const cpuDriven = !getPlatformCapabilities().computeAvailable;
 
         for (let i = 0; i < MAX_PROJECTILES; i++) {
             const p = this.projectiles[i];
             if (!p.active) continue;
+            if (cpuDriven) needsStateUpdate = true;
 
             // CPU Proxy Simulation (Keeps track of where particles are for collisions)
             p.position.addScaledVector(p.velocity, dt);

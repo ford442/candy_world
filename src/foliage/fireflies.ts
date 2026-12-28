@@ -1,30 +1,20 @@
 import * as THREE from 'three';
 import {
-    Fn,
-    uniform,
-    storage,
-    instanceIndex,
+    attribute,
     float,
+    instanceIndex,
     vec3,
     mix,
     sin,
-    cos,
-    normalize,
     color,
-    mx_noise_float,
-    positionLocal,
+    positionGeometry,
     max,
     length,
     min,
-    vec4,
-    positionWorld,
-    normalLocal,
 } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { createStorageBufferAttribute } from '../utils/storage-buffer-attribute.ts';
 import {
     uTime,
-    uAudioLow,
     uAudioHigh,
     uPlayerPosition,
     sharedGeometries,
@@ -32,99 +22,38 @@ import {
 } from './material-core.ts';
 import { instanceKey01, seasonDensityKeep, uSeasonSpawn } from './material-core/season-nodes.ts';
 
+/** How far a firefly strays from its anchor, per axis (the two-sine axes reach 1.35x). */
+const WANDER = { x: 1.2, y: 0.6, z: 1.2 };
+/** Fireflies closer than this to the player are pushed away. */
+const REPEL_RADIUS = 5.0;
+/** Share of the distance inside the radius that a firefly is pushed (below 1, so none cross). */
+const REPEL_STRENGTH = 0.6;
+const MIN_HEIGHT = 0.5;
+
+/**
+ * Fireflies, moved entirely in the vertex stage from `uTime` and two per-instance
+ * attributes: nothing to dispatch, and the same graph on WebGPU and WebGL2.
+ *
+ * Do not read a storage buffer here. three's GLSL builder turns one into a vertex
+ * attribute and drops the `.element(index)`, so a non-instanced buffer is read per
+ * *vertex*: each corner of a firefly lands on a different firefly, and the swarm
+ * draws as field-sized additive triangles that whiten the screen.
+ */
 export function createFireflies(count = 150, areaSize = 100) {
-    // 1. Setup Buffers
-    const positionBuffer = createStorageBufferAttribute(count, 3);
-    const velocityBuffer = createStorageBufferAttribute(count, 3);
-    const anchorBuffer = createStorageBufferAttribute(count, 3);
-    const phaseBuffer = createStorageBufferAttribute(count, 1); // Phase for blinking
+    const anchors = new Float32Array(count * 3);
+    const phases = new Float32Array(count); // Drives wander and blink
 
-    // Initialize with random data
     for (let i = 0; i < count; i++) {
-        // Random position within area
-        const x = (Math.random() - 0.5) * areaSize;
-        const y = 1.0 + Math.random() * 5.0; // Keep above ground (1.0 to 6.0)
-        const z = (Math.random() - 0.5) * areaSize;
-
-        positionBuffer.setXYZ(i, x, y, z);
-        anchorBuffer.setXYZ(i, x, y, z); // Anchor is initial position
-
-        // Random small velocity
-        velocityBuffer.setXYZ(
-            i,
-            (Math.random() - 0.5) * 0.1,
-            (Math.random() - 0.5) * 0.1,
-            (Math.random() - 0.5) * 0.1
-        );
-
-        phaseBuffer.setX(i, Math.random() * Math.PI * 2);
+        anchors[i * 3] = (Math.random() - 0.5) * areaSize;
+        anchors[i * 3 + 1] = 1.0 + Math.random() * 5.0; // Keep above ground (1.0 to 6.0)
+        anchors[i * 3 + 2] = (Math.random() - 0.5) * areaSize;
+        phases[i] = Math.random() * Math.PI * 2;
     }
 
-    // 2. Create Compute Logic
-    // Access buffers as storage nodes
-    const positionStorage = storage(positionBuffer, 'vec3', count);
-    const velocityStorage = storage(velocityBuffer, 'vec3', count);
-    const anchorStorage = storage(anchorBuffer, 'vec3', count);
-
-    // Compute shader runs per instance (thread)
-    const computeFireflies = (Fn as any)((): void => {
-        const p = positionStorage.element(instanceIndex);
-        const v = velocityStorage.element(instanceIndex);
-        const anchor = anchorStorage.element(instanceIndex);
-
-        // Forces
-
-        // 1. Spring to Anchor (Keep them in their territory)
-        const toAnchor = anchor.sub(p);
-        const springForce = toAnchor.mul(0.5); // Spring constant
-
-        // 2. Wander / Curl Noise
-        // Create a 3D noise vector by sampling noise at offsets
-        const noiseScale = float(0.1);
-        const timeScale = uTime.mul(0.5);
-        const noiseInput = p.mul(noiseScale).add(timeScale);
-
-        const noiseX = mx_noise_float(noiseInput);
-        const noiseY = mx_noise_float(noiseInput.add(vec3(10.0))); // Offset for Y
-        const noiseZ = mx_noise_float(noiseInput.add(vec3(20.0))); // Offset for Z
-
-        const wanderForce = vec3(noiseX, noiseY, noiseZ).mul(2.0);
-
-        // 3. Audio Repulsion / Turbulence (Bass Kick)
-        // If uAudioLow is high, push particles away from their current direction or center
-        const audioForce = normalize(v).mul(uAudioLow).mul(5.0);
-
-        // 4. Player Interaction (Repulsion)
-        const toPlayer = p.sub(uPlayerPosition);
-        const distToPlayer = length(toPlayer);
-        // Repel if within 5 units
-        const repelRadius = float(5.0);
-        const repelStrength = max(float(0.0), repelRadius.sub(distToPlayer));
-        const playerRepelForce = normalize(toPlayer).mul(repelStrength).mul(10.0);
-
-        // Integration (Euler)
-        const dt = float(0.016); // Fixed time step for stability
-        const acceleration = springForce.add(wanderForce).add(audioForce).add(playerRepelForce);
-
-        const newVel = v.add(acceleration.mul(dt));
-
-        // Damping (Air Resistance)
-        const dampedVel = newVel.mul(0.95);
-
-        // Apply
-        v.assign(dampedVel);
-        p.assign(p.add(dampedVel.mul(dt)));
-
-        // Floor constraint (bounce or clamp)
-        // p.y = max(p.y, 0.5)
-        p.y.assign(max(p.y, float(0.5)));
-    });
-
-    const computeNode = (computeFireflies() as unknown as { compute: (n: number) => unknown }).compute(count);
-
-    // 3. Create Visualization (InstancedMesh)
-    // Use low-poly sphere for performance
-    const geometry = sharedGeometries.sphereLow;
+    // Low-poly sphere; a clone, because the instance attributes belong to this swarm.
+    const geometry = sharedGeometries.sphereLow.clone();
+    geometry.setAttribute('aAnchor', new THREE.InstancedBufferAttribute(anchors, 3));
+    geometry.setAttribute('aPhase', new THREE.InstancedBufferAttribute(phases, 1));
 
     // TSL Material
     const material = new MeshStandardNodeMaterial({
@@ -136,50 +65,41 @@ export function createFireflies(count = 150, areaSize = 100) {
     });
 
     // --- TSL Vertex Logic ---
-    const instancePos = positionStorage.element(instanceIndex);
-    const instanceVel = velocityStorage.element(instanceIndex);
-    const instancePhase = storage(phaseBuffer, 'float', count).element(instanceIndex);
+    const anchor = attribute('aAnchor', 'vec3');
+    const phase = attribute('aPhase', 'float');
 
-    // Scaling & Squash/Stretch
-    const baseScale = float(0.15); // Base size
+    // Wander: sines with unrelated rates, offset per firefly, so paths do not repeat visibly.
+    const wave = (rate: number, offset: number) => sin(uTime.mul(rate).add(phase.mul(offset)));
+    const wander = vec3(
+        wave(0.43, 1.0).add(wave(0.97, 2.3).mul(0.35)),
+        wave(0.61, 1.7),
+        wave(0.37, 3.1).add(wave(0.83, 1.3).mul(0.35))
+    ).mul(vec3(WANDER.x, WANDER.y, WANDER.z));
+    const drifted = anchor.add(wander);
 
-    // Stretch based on velocity magnitude
-    const speed = length(instanceVel);
-    const stretchFactor = min(speed.mul(2.0), float(1.0)); // Cap stretch
+    // Player repulsion, as an offset from the drifting position.
+    const away = drifted.sub(uPlayerPosition);
+    const distance = length(away);
+    const push = max(float(0.0), float(REPEL_RADIUS).sub(distance)).mul(REPEL_STRENGTH);
+    const pushed = drifted.add(away.div(max(distance, float(0.001))).mul(push));
+    const center = vec3(pushed.x, max(pushed.y, float(MIN_HEIGHT)), pushed.z);
 
-    // Y-axis aligns with movement?
-    // For simplicity, we just stretch Y and squash XZ based on speed,
-    // assuming they move mostly vertically or we don't care about perfect alignment for tiny dots.
-    // Ideally we align to velocity, but that's complex rotation.
-    // Let's just pulse-scale instead for "Juice".
-
-    // Pulse on Audio High (Excitement)
+    // Size: a small pulse, plus excitement on audio highs.
+    const baseScale = float(0.15);
     const audioPulse = uAudioHigh.mul(0.5);
-    const scalePulse = sin(uTime.mul(5.0).add(instancePhase)).mul(0.1);
+    const scalePulse = sin(uTime.mul(5.0).add(phase)).mul(0.1);
 
     // Seasons thin the swarm (CONFIG.season.spawnScale.fireflies).
     const seasonKeep = seasonDensityKeep(instanceKey01(instanceIndex), uSeasonSpawn.fireflies);
     const finalScale = baseScale.add(scalePulse).add(audioPulse.mul(0.2)).mul(seasonKeep);
 
-    // Simple squash: when moving fast up/down (Y velocity), stretch Y
-    const yVelAbs = instanceVel.y.abs();
-    const squashY = float(1.0).add(yVelAbs.mul(2.0)); // Stretch Y
-    const squashXZ = float(1.0).div(squashY.sqrt()); // Preserve volume approx
-
-    // Apply position & scale
-    const scaledVertex = positionLocal.mul(finalScale).mul(vec3(squashXZ, squashY, squashXZ));
-    material.positionNode = instancePos.add(scaledVertex);
-
-    // Recalculate normal for lighting (spheres need this or they look flat)
-    // Since we squashed, normals are distorted.
-    // Approximate: Just use original local normal (good enough for tiny glowing orbs)
-    material.normalNode = normalLocal;
+    material.positionNode = center.add(positionGeometry.mul(finalScale));
 
     // --- TSL Color/Emissive Logic ---
 
     // Blink Logic
     const blinkSpeed = float(2.0);
-    const blink = sin(uTime.mul(blinkSpeed).add(instancePhase)); // -1 to 1
+    const blink = sin(uTime.mul(blinkSpeed).add(phase)); // -1 to 1
     const sharpBlink = max(float(0.0), blink); // 0 to 1
 
     // Colors
@@ -204,11 +124,9 @@ export function createFireflies(count = 150, areaSize = 100) {
     // Opacity
     material.opacityNode = min(float(1.0), intensity.add(0.2));
 
-    // 4. Instantiate
     const fireflies = new THREE.InstancedMesh(geometry, material, count);
-    fireflies.userData.computeNode = computeNode;
     fireflies.userData.isFireflies = true;
-    fireflies.frustumCulled = false; // Always update
+    fireflies.frustumCulled = false; // Instances are placed by the shader
 
     return fireflies;
 }

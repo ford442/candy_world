@@ -1,5 +1,5 @@
 {
-    "total": 513,
+    "total": 508,
     "updatedAt": "2026-12-28",
     "directories": {
         "src/audio": 3,
@@ -9,7 +9,7 @@
         "src/core/main": 21,
         "src/core/startup": 2,
         "src/debug": 13,
-        "src/foliage": 164,
+        "src/foliage": 163,
         "src/foliage/material-core": 9,
         "src/foliage/mushroom-batcher": 7,
         "src/foliage/tree-batcher": 3,
@@ -17,7 +17,7 @@
         "src/particles": 42,
         "src/rendering": 10,
         "src/rendering/culling": 6,
-        "src/systems": 16,
+        "src/systems": 14,
         "src/systems/analytics": 2,
         "src/systems/asset-streaming": 2,
         "src/systems/ecs": 7,

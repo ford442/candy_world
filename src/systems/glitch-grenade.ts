@@ -6,6 +6,7 @@ import {
     type UniformNode,
 } from 'three/webgpu';
 import { addCameraShake } from '../core/camera-shake.ts';
+import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
 import { spawnImpact } from '../foliage/impacts.ts';
 import { uGlitchExplosionCenter, uGlitchExplosionRadius, sharedGeometries } from '../foliage/index.ts';
 import { getGroundHeight } from '../systems/ground-system.ts';
@@ -215,12 +216,15 @@ class GlitchGrenadeSystem {
         if (!this.initialized) return;
 
         let needsStateUpdate = false;
+        // With no compute pass (WebGL2), these CPU positions are what gets drawn.
+        const cpuDriven = !getPlatformCapabilities().computeAvailable;
 
         // 2. Update CPU proxy for collisions
         for (let i = 0; i < MAX_GRENADES; i++) {
             const grenade = this.grenades[i];
 
             if (!grenade.active) continue;
+            if (cpuDriven) needsStateUpdate = true;
 
             // CPU Proxy Simulation
             grenade.velocity.y -= this.gravity * delta;

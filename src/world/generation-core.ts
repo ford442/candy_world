@@ -197,8 +197,8 @@ export async function initWorld(
         builtGrassCapacity = world.grassCapacity;
     }
 
-    // Use CPU fallback for fireflies during startup. GPU compute init is async but can hang
-    // on systems with partial WebGPU support; the CPU path is safe and fast enough for 150 particles.
+    // Vertex-animated fireflies, not the compute system: GPU compute init is async and can hang
+    // on systems with partial WebGPU support, and 150 need no simulation.
     if (FEATURE_FLAGS.fireflies && world.fireflyCount > 0) {
         const fireflies = createIntegratedFireflies({
             count: world.fireflyCount,

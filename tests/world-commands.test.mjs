@@ -100,6 +100,13 @@ test('undo frees a kick drum geyser instance slot', () => {
         slotsBefore + 1,
         'fixture must batch the geyser'
     );
+    const [live] = findLive('wc-geyser');
+    const drawn = kickDrumGeyserBatcher.baseMesh.instanceMatrix.array;
+    assert.deepEqual(
+        Array.from(drawn.slice(slotsBefore * 16 + 12, slotsBefore * 16 + 15)),
+        live.position.toArray(),
+        'the instance is drawn where the geyser was placed'
+    );
 
     assert.equal(h.undo(), true);
     assert.equal(findLive('wc-geyser').length, 0);
