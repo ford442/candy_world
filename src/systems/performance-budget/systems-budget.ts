@@ -240,6 +240,25 @@ export function __resetSystemBudgetsForTests(): void {
 }
 
 // ---------------------------------------------------------------------------
+// Particle density
+// ---------------------------------------------------------------------------
+
+let _particleDensity = 1;
+
+/**
+ * Share of each particle system that is simulated and drawn (0–1]. The quality
+ * governor lowers it; pools keep their size, so no buffer or material changes.
+ */
+export function setParticleDensity(density: number): void {
+    _particleDensity = density > 0 && density < 1 ? density : 1;
+}
+
+/** Slots of a `count`-particle pool to simulate and draw this frame. */
+export function activeParticleCount(count: number): number {
+    return Math.max(1, Math.ceil(count * _particleDensity));
+}
+
+// ---------------------------------------------------------------------------
 // Telemetry registry
 // ---------------------------------------------------------------------------
 

@@ -12,6 +12,10 @@ import {
     writeHdrPreference,
     type HdrMode,
 } from '../core/platform/hdr-preference.ts';
+import {
+    isAdaptiveQualityEnabled,
+    setAdaptiveQualityEnabled,
+} from '../rendering/quality-governor-lazy.ts';
 import type { ColorBlindType } from '../systems/accessibility';
 import { AccessibilityMenuCore, MenuSection } from './accessibility-menu-core';
 import { announce, announceValueChange } from './announcer';
@@ -443,6 +447,18 @@ export class AccessibilityMenuRendering extends AccessibilityMenuCore {
         );
 
         this.renderHdrControls(container);
+
+        // The quality governor's switch (docs/QUALITY_GOVERNOR.md). Off holds
+        // every setting at the chosen graphics level.
+        this.createToggle(
+            container,
+            'Adaptive Quality',
+            'visual.adaptiveQuality',
+            isAdaptiveQualityEnabled(),
+            (val) => {
+                setAdaptiveQualityEnabled(val);
+            }
+        );
 
         // Crosshair color
         this.createColorPicker(

@@ -184,7 +184,6 @@ export class PerformanceBudgetOverlay {
     const drawCalls = metrics.drawCalls;
     const drawCallBudget = status.config.drawCalls ?? 500;
     const violations = this.performanceBudget.getViolations();
-    const adaptiveSettings = this.performanceBudget.getAdaptiveSettings();
     
     // Determine colors based on budget status
     const getColor = (type: BudgetType) => {
@@ -246,17 +245,11 @@ export class PerformanceBudgetOverlay {
       </div>
     `;
     
-    // Show adaptive settings
+    // Foliage LOD buckets
     const lodStats = getFoliageLodStats();
     html += `
       <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #444; font-size: ${10 * this.overlayOptions.scale}px; color: #aaa;">
-        <div>LOD: ${(adaptiveSettings.lodDistanceMultiplier * 100).toFixed(0)}% | 
-             Shadows: ${(adaptiveSettings.shadowDistanceMultiplier * 100).toFixed(0)}% | 
-             Particles: ${(adaptiveSettings.particleDensityMultiplier * 100).toFixed(0)}%</div>
         <div>Foliage LOD — Hero: ${lodStats.hero} | Mid: ${lodStats.mid} | Far: ${lodStats.far} | Culled: ${lodStats.culled}${lodStats.impostors > 0 ? ` | Impostors: ${lodStats.impostors}` : ''} | Blend: ${lodStats.blendBand}</div>
-        <div>${adaptiveSettings.aggressiveBatching ? '⚡ Batching ' : ''}
-             ${adaptiveSettings.meshMerging ? '🔗 Merging ' : ''}
-             ${adaptiveSettings.unloadDistantFoliage ? '🗑️ Unload ' : ''}</div>
       </div>
     `;
     

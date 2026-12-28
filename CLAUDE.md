@@ -113,6 +113,7 @@ Related modules live in folders. A folder's `index.ts` is its public surface, bu
 - **`gpu-context.ts`**: The single owner of adapter/device creation; everything else borrows the one `GPUDevice` (`docs/WEBGPU_CONTEXT.md`)
 - Materials and TSL shader nodes (`materials.ts`, `material-types.ts`), local and clustered lights, irradiance probes, shadow softness
 - Frame services: culling (`culling/`), dynamic resolution, viewport sizing, shader warmup, device-loss recovery, frame hitch counter
+- **`quality-governor*.ts`**, **`quality-levers.ts`**: steps quality down or up from real frame times on every backend (lazy `quality-governor` chunk; off in automation). Each lever's setting has this one writer. See `docs/QUALITY_GOVERNOR.md`
 - The post-processing pipeline is in `src/foliage/` (below), not here
 
 #### `/src/foliage` — Content Creation
@@ -460,6 +461,7 @@ npm run optimize        # Apply all optimizations (experimental)
 - **Architecture**: `docs/ARCHITECTURE.md` — Frame phases, system registration, the fixed step, entity ownership
 - **Chunks and budget**: `docs/APP_CHUNK_SPLIT.md` — the `manualChunks` layout, accepted cycles, size budget
 - **CI**: `docs/CI_CONTRACT.md` — what each gate runs and catches
+- **Quality governor**: `docs/QUALITY_GOVERNOR.md` — Frame-time driven quality steps, the levers, the settings switch and `?governor=`
 - **Progression**: `docs/PROGRESSION.md` — Unlocks, their item sources and effects, adding one
 - **Grove composer**: `docs/GROVE_COMPOSER.md` — Music stones, the pattern model, `compose` commands, voices and cues
 - **Input**: `docs/INPUT.md` — Actions, contexts, adding a binding, rebinding

@@ -23,6 +23,9 @@ import { isAutomation } from '../platform/run-mode.ts';
 //   ?photo=1              — cinematic photo mode (or ?mode=photo)
 //   ?lights=1             — show local point/spot helpers (also implied by ?debug=1)
 //   ?no_clustered         — skip Forward+ clustered local lights (tiny Three.js pool only)
+//   ?governor=0           — no quality governor: nothing steps quality down or up but
+//                           dynamic resolution (docs/QUALITY_GOVERNOR.md)
+//   ?governor=1           — run the governor in automation too, where it is off
 //   ?gi=off|on|high|debug — lightweight GI probe volume: skip / force on / force
 //                           on at high density / force on with probe gizmos
 //                           (gizmos also implied by ?debug=1)

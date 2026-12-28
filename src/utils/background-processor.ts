@@ -91,6 +91,8 @@ export class BackgroundProcessor {
     /** Bumped by stop/clear/reset so an older processing loop bails out. */
     private epoch: number = 0;
     private maxMsPerFrame: number;
+    /** Time spent inside tasks since `consumeBusyMs()` last read it. */
+    private busyMs = 0;
     private onCompleteCallback:
         ((completed: number, total: number, failed: number) => void) | null = null;
     private onProgressCallback: ((completed: number, total: number) => void) | null = null;
@@ -121,6 +123,26 @@ export class BackgroundProcessor {
         this.totalTasks++;
 
         if (this.started && !this.isRunning) this.restart();
+    }
+
+    /** The per-callback time budget (ms). */
+    public get frameBudgetMs(): number {
+        return this.maxMsPerFrame;
+    }
+
+    /** Change the per-callback budget; takes effect from the next callback. */
+    public setFrameBudgetMs(ms: number): void {
+        this.maxMsPerFrame = Math.max(1, ms);
+    }
+
+    /**
+     * Main-thread time tasks have taken since the last call. This work runs
+     * between frames, so the frame's own timing does not see it.
+     */
+    public consumeBusyMs(): number {
+        const ms = this.busyMs;
+        this.busyMs = 0;
+        return ms;
     }
 
     /** Tasks waiting to run. */
@@ -297,7 +319,9 @@ export class BackgroundProcessor {
             if (!task) continue;
 
             try {
+                const taskStart = performance.now();
                 const result = task.execute();
+                this.busyMs += performance.now() - taskStart;
                 if (result instanceof Promise) {
                     await result;
                 }

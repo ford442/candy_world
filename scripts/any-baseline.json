@@ -1,9 +1,9 @@
 {
-    "total": 514,
-    "updatedAt": "2026-12-26",
+    "total": 512,
+    "updatedAt": "2026-12-28",
     "directories": {
         "src/audio": 3,
-        "src/core": 39,
+        "src/core": 37,
         "src/core/config": 1,
         "src/core/input": 2,
         "src/core/main": 21,

@@ -84,15 +84,26 @@ let _debugHighlight = false;
 /** Set once the native LOD batch throws; the JS path takes over for the session. */
 let _nativeLodFailed = false;
 
+let _distanceScale = 1;
+let _distanceScaleChanged = false;
+
+/** Pull every LOD distance in (0–1]; the quality governor's lever. Instances cross-fade. */
+export function setFoliageLodDistanceScale(scale: number): void {
+    const next = scale > 0 && scale < 1 ? scale : 1;
+    if (next === _distanceScale) return;
+    _distanceScale = next;
+    _distanceScaleChanged = true;
+}
+
 export function getFoliageLodConfig(): FoliageLodConfig {
     const lod = CONFIG.foliage?.lod ?? {};
     return {
         enabled: lod.enabled !== false,
-        heroMax: lod.heroMax ?? 120,
-        midMax: lod.midMax ?? 365,
-        blendWidth: lod.blendWidth ?? 30,
+        heroMax: (lod.heroMax ?? 120) * _distanceScale,
+        midMax: (lod.midMax ?? 365) * _distanceScale,
+        blendWidth: (lod.blendWidth ?? 30) * _distanceScale,
         blendSeconds: lod.blendSeconds ?? 0.5,
-        farCull: lod.farCull ?? 480,
+        farCull: (lod.farCull ?? 480) * _distanceScale,
         useImpostors: lod.useImpostors !== false,
         impostorMinFactor: lod.impostorMinFactor ?? 1.55,
         impostorMaxFactor: lod.impostorMaxFactor ?? 2.05,
@@ -329,7 +340,10 @@ export function updateFoliageBatcherLOD(camera: THREE.Camera, delta: number): vo
     }
 
     camera.getWorldPosition(_cameraPos);
-    const blendT = cfg.blendSeconds > 0 ? Math.min(1, delta / cfg.blendSeconds) : 1;
+    // A step taken while the clock is frozen (photo mode) has no time to cross-fade over.
+    const snap = cfg.blendSeconds <= 0 || (_distanceScaleChanged && delta <= 0);
+    _distanceScaleChanged = false;
+    const blendT = snap ? 1 : Math.min(1, delta / cfg.blendSeconds);
 
     for (const [mesh, smoothed] of _meshTracks) {
         const count = mesh.count;

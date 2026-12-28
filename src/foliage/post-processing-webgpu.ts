@@ -288,12 +288,16 @@ export function initWebGPUPostProcessing(
 
     // Dynamic resolution: GPU frame times in, scene-pass resolution scale out.
     let dynamicResolution: DynamicResolution | null = null;
+    const setSceneScale = (scale: number) => {
+        scenePass.setResolutionScale(scale);
+        state.renderScale = scale;
+        publishPostFx(state);
+    };
     if (opts.dynamicResolution) {
-        dynamicResolution = createDynamicResolution((scale) => {
-            scenePass.setResolutionScale(scale);
-            state.renderScale = scale;
-            publishPostFx(state);
-        }, defaultDynamicResolutionConfig());
+        dynamicResolution = createDynamicResolution(
+            setSceneScale,
+            defaultDynamicResolutionConfig()
+        );
         console.log(
             `[PostFX] Dynamic resolution on: scene pass ${dynamicResolution.config.minScale}–1×, ` +
                 `GPU budget ${dynamicResolution.config.budgetMs} ms, upscale ${temporal ? 'TAA-U' : 'FSR 1'}`
@@ -339,6 +343,13 @@ export function initWebGPUPostProcessing(
         dynamicResolution?.sample(ms);
     };
 
+    const takeResolutionControl = opts.dynamicResolution
+        ? () => {
+              dynamicResolution = null;
+              return setSceneScale;
+          }
+        : undefined;
+
     return {
         render: () => {
             postProcessing.render();
@@ -346,6 +357,7 @@ export function initWebGPUPostProcessing(
         syncSize,
         compileTarget,
         onGpuFrameTime,
+        takeResolutionControl,
         uniforms: {
             bloomStrength: uBloomStrength,
             bloomThreshold: uBloomThreshold,

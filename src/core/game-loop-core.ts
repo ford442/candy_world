@@ -134,16 +134,6 @@ export const _scratchMoonVector = new THREE.Vector3();
 export const _shadowLightView = new THREE.Vector3();
 export const _shadowSnap = new THREE.Vector3();
 
-export let _shadowSnapCellX = Number.NaN;
-export function setShadowSnapCellX(v: number) {
-    _shadowSnapCellX = v;
-}
-
-export let _shadowSnapCellZ = Number.NaN;
-export function setShadowSnapCellZ(v: number) {
-    _shadowSnapCellZ = v;
-}
-
 export const _scratchAuroraColor = new THREE.Color();
 export const _scratchCameraForward = new THREE.Vector3();
 

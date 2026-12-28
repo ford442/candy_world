@@ -6,8 +6,7 @@
  * Please import from './performance-budget/' instead.
  * 
  * Enforces limits on frame time, memory usage, and instance count to prevent
- * silent performance degradation. Provides adaptive quality reduction and
- * debug visualization.
+ * silent performance degradation. Provides debug visualization.
  * 
  * @example
  * ```ts
@@ -29,11 +28,7 @@
  * budget.beginFrame();
  * // ... render ...
  * budget.endFrame();
- * 
- * // Check budgets
- * if (budget.isOverBudget('frameTime')) {
- *   budget.applyAdaptiveReduction();
- * }
+
  * 
  * // Show debug overlay
  * const overlay = new PerformanceBudgetOverlay(budget);
@@ -51,7 +46,6 @@ export {
   PerformanceBudgetConfig,
   PerformanceMetrics,
   BudgetViolation,
-  AdaptiveSettings,
   DebugOverlayOptions,
   
   // Constants

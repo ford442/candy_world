@@ -84,6 +84,7 @@ import {
     ComputeSystemCollection,
 } from './compute-particles-types.ts';
 import { CPUParticleSystem } from './cpu-particle-system.ts';
+import { activeParticleCount } from '../systems/performance-budget/systems-budget.ts';
 
 // ⚡ OPTIMIZATION: Fast approximations for Math.sin and Math.cos
 function fastSin(x: number): number {
@@ -151,6 +152,8 @@ export class ComputeParticleSystem {
     private cpuFallback: CPUParticleSystem | null = null;
     private particleBuffer: GPUBuffer | null = null;
     private nextSpawnIndex: number = 0;
+    /** Slots dispatched and drawn on the GPU path (`activeParticleCount`). */
+    private activeCount = 0;
     private unsubscribeDeviceLost: (() => void) | null = null;
     private unsubscribeDeviceRestored: (() => void) | null = null;
     private deviceLost: boolean = false;
@@ -825,8 +828,10 @@ export class ComputeParticleSystem {
         seed?: number;
     }): number {
         if (this.usingGPU && this.device && this.particleBuffer) {
-            const i = this.nextSpawnIndex;
-            this.nextSpawnIndex = (this.nextSpawnIndex + 1) % this.count;
+            // Only drawn slots, so a burst stays visible at a lower density.
+            const active = activeParticleCount(this.count);
+            const i = this.nextSpawnIndex % active;
+            this.nextSpawnIndex = (i + 1) % active;
 
             const vec3ArraySize = this.count * 16;
             const f32ArraySize = this.count * 4;
@@ -967,7 +972,12 @@ export class ComputeParticleSystem {
             const passEncoder = commandEncoder.beginComputePass();
             passEncoder.setPipeline(this.computePipeline!);
             passEncoder.setBindGroup(0, this.bindGroup!);
-            passEncoder.dispatchWorkgroups(Math.ceil(this.count / 64));
+            const active = activeParticleCount(this.count);
+            if (active !== this.activeCount) {
+                this.activeCount = active;
+                this.mesh.geometry.setDrawRange(0, active);
+            }
+            passEncoder.dispatchWorkgroups(Math.ceil(active / 64));
             passEncoder.end();
             this.device.queue.submit([commandEncoder.finish()]);
 

@@ -34,6 +34,12 @@ export interface PostFxPipeline {
     compileTarget?: () => CompileTarget | null;
     /** GPU frame time (ms) from the timestamp timer; drives dynamic resolution. */
     onGpuFrameTime?: (ms: number) => void;
+    /**
+     * Stop the built-in dynamic resolution and hand the scene-pass scale to the
+     * caller (the quality governor), so one controller owns it. Absent when this
+     * pipeline has no dynamic resolution.
+     */
+    takeResolutionControl?: () => (scale: number) => void;
 }
 
 /** The backend records timestamps (timestamp-query requested and granted). */
