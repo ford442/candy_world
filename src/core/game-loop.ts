@@ -6,6 +6,12 @@
 import * as THREE from 'three';
 import { installFrameHitchCounter } from '../rendering/frame-hitches.ts';
 import { createGpuFrameTimer, type GpuFrameTimer } from '../rendering/gpu-frame-timer.ts';
+import {
+    governorBeginFrame,
+    governorEndFrame,
+    governorGpuFrame,
+    startRefreshProbe,
+} from '../rendering/quality-governor-lazy.ts';
 import { setShaderCompilePhase } from '../rendering/shader-compiles.ts';
 import { getPhotoMode } from '../systems/photo-mode/lazy.ts';
 import { player } from '../systems/physics/index.ts';
@@ -50,6 +56,7 @@ let _firstFrameLogged = false;
 let gpuFrameTimer: GpuFrameTimer | null = null;
 /** First-frame time and hitches in the first 30 s of play (shader-compile stalls). */
 const frameHitches = installFrameHitchCounter();
+startRefreshProbe();
 
 export function animate() {
     if (!_entryLogged) {
@@ -70,7 +77,9 @@ export function animate() {
     }
     _entryLogged = true;
 
-    frameHitches.beginFrame(performance.now());
+    const frameStart = performance.now();
+    frameHitches.beginFrame(frameStart);
+    governorBeginFrame(frameStart);
     profiler.startFrame();
 
     if (!_loggedWebGPULimits) {
@@ -117,10 +126,14 @@ export function animate() {
     if (rendererRef) {
         gpuFrameTimer ??= createGpuFrameTimer(rendererRef, (ms) => {
             recordGpuFrameTime(ms);
+            governorGpuFrame(ms);
             postProcessingRef?.onGpuFrameTime?.(ms);
         });
         gpuFrameTimer.endFrame();
     }
-    frameHitches.endFrame(performance.now());
-    if (firstFrame) setShaderCompilePhase('play');
+    const frameEnd = performance.now();
+    frameHitches.endFrame(frameEnd);
+    governorEndFrame(frameEnd);
+      if (firstFrame) setShaderCompilePhase('play');
+
 }

@@ -11,10 +11,8 @@ export enum BudgetMode {
   OFF = 'off',
   /** Console warnings when exceeded */
   WARN = 'warn',
-  /** Warnings + aggressive optimizations */
-  STRICT = 'strict',
-  /** Automatically reduce quality to meet budget */
-  ADAPTIVE = 'adaptive'
+  /** Errors in the console when exceeded */
+  STRICT = 'strict'
 }
 
 /** Budget types that can be tracked */
@@ -34,8 +32,6 @@ export interface BudgetConfig {
   mode: BudgetMode;
   /** Grace period in frames before triggering warnings (for spiky metrics) */
   graceFrames: number;
-  /** Threshold for adaptive reduction (0-1, percentage of budget) */
-  adaptiveThreshold: number;
 }
 
 /** Instance budget per foliage type */
@@ -87,22 +83,6 @@ export interface BudgetViolation {
   severity: 'low' | 'medium' | 'high' | 'critical';
 }
 
-/** Adaptive quality settings */
-export interface AdaptiveSettings {
-  /** Current LOD distance multiplier (1.0 = default) */
-  lodDistanceMultiplier: number;
-  /** Current shadow distance multiplier */
-  shadowDistanceMultiplier: number;
-  /** Current particle density multiplier */
-  particleDensityMultiplier: number;
-  /** Whether aggressive batching is enabled */
-  aggressiveBatching: boolean;
-  /** Whether mesh merging is enabled */
-  meshMerging: boolean;
-  /** Whether distant foliage unloading is enabled */
-  unloadDistantFoliage: boolean;
-}
-
 /** Debug overlay options */
 export interface DebugOverlayOptions {
   position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -126,7 +106,7 @@ export const PERFORMANCE_BUDGETS = {
     instances: 500,
     drawCalls: 100,
     shaderCompilations: 50,
-    defaultMode: BudgetMode.ADAPTIVE
+    defaultMode: BudgetMode.WARN
   } as PerformanceBudgetConfig,
   
   /** Desktop devices - 60fps target, 512MB memory */

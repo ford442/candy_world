@@ -3,7 +3,8 @@
  * @brief Runtime Performance Budget System Core for Candy World
  *
  * Enforces limits on frame time, memory usage, and instance count to prevent
- * silent performance degradation. Provides adaptive quality reduction.
+ * silent performance degradation. It measures and reports; stepping quality
+ * down is the quality governor's job (`rendering/quality-governor.ts`).
  *
  * @example
  * ```ts
@@ -20,11 +21,6 @@
  * budget.beginFrame();
  * // ... render ...
  * budget.endFrame();
- *
- * // Check budgets
- * if (budget.isOverBudget('frameTime')) {
- *   budget.applyAdaptiveReduction();
- * }
  * ```
  */
 
@@ -41,7 +37,6 @@ import type {
     PerformanceBudgetConfig,
     PerformanceMetrics,
     BudgetViolation,
-    AdaptiveSettings,
 } from './performance-budget-types.ts';
 
 // Re-export types for convenience
@@ -56,7 +51,6 @@ export type {
     PerformanceBudgetConfig,
     PerformanceMetrics,
     BudgetViolation,
-    AdaptiveSettings,
 };
 
 /**
@@ -64,8 +58,7 @@ export type {
  *
  * Features:
  * - Track frame time, memory, instances, draw calls, and shader compilations
- * - Configurable enforcement modes (OFF, WARN, STRICT, ADAPTIVE)
- * - Automatic quality reduction when budgets are exceeded
+ * - Configurable enforcement modes (OFF, WARN, STRICT)
  * - Hardware-based budget auto-detection
  */
 export class PerformanceBudget {
@@ -100,7 +93,7 @@ export class PerformanceBudget {
         timestamp: 0,
     };
 
-    // Tracking history for adaptive mode
+    // Rolling history for the averages
     private frameTimeHistory: number[] = [];
     private gpuFrameTimeHistory: number[] = [];
     private readonly historyLength = 60; // 1 second at 60fps
@@ -110,23 +103,12 @@ export class PerformanceBudget {
     private violations: BudgetViolation[] = [];
     private maxViolations = 100;
 
-    // Adaptive settings
-    private adaptiveSettings: AdaptiveSettings = {
-        lodDistanceMultiplier: 1.0,
-        shadowDistanceMultiplier: 1.0,
-        particleDensityMultiplier: 1.0,
-        aggressiveBatching: false,
-        meshMerging: false,
-        unloadDistantFoliage: false,
-    };
-
     // Draw call tracking
     private drawCallCount = 0;
     private shaderCompilationCount = 0;
 
     // Event callbacks
     private onViolationCallbacks: ((violation: BudgetViolation) => void)[] = [];
-    private onAdaptiveChangeCallbacks: ((settings: AdaptiveSettings) => void)[] = [];
 
     constructor(config?: Partial<PerformanceBudgetConfig>) {
         this.config = {
@@ -154,7 +136,6 @@ export class PerformanceBudget {
             limit: this.config.frameTime,
             mode: defaultMode,
             graceFrames: 3,
-            adaptiveThreshold: 0.9,
         });
 
         if (this.config.gpuFrameTime !== undefined) {
@@ -162,7 +143,6 @@ export class PerformanceBudget {
                 limit: this.config.gpuFrameTime,
                 mode: defaultMode,
                 graceFrames: 3,
-                adaptiveThreshold: 0.9,
             });
         }
 
@@ -170,28 +150,24 @@ export class PerformanceBudget {
             limit: this.config.memory,
             mode: defaultMode,
             graceFrames: 10,
-            adaptiveThreshold: 0.85,
         });
 
         this.budgets.set('instances', {
             limit: this.config.instances,
             mode: defaultMode,
             graceFrames: 5,
-            adaptiveThreshold: 0.95,
         });
 
         this.budgets.set('drawCalls', {
             limit: this.config.drawCalls,
             mode: defaultMode,
             graceFrames: 2,
-            adaptiveThreshold: 0.95,
         });
 
         this.budgets.set('shaderCompilations', {
             limit: this.config.shaderCompilations,
             mode: BudgetMode.WARN, // Shader compilations are one-time, less critical
             graceFrames: 0,
-            adaptiveThreshold: 1.0,
         });
 
         // Initialize per-type instance budgets if provided
@@ -604,10 +580,6 @@ export class PerformanceBudget {
                         `(+${overByPercent.toFixed(1)}%)`
                 );
                 break;
-
-            case BudgetMode.ADAPTIVE:
-                this.applyAdaptiveReduction(type);
-                break;
         }
 
         // Notify listeners
@@ -699,201 +671,6 @@ export class PerformanceBudget {
     }
 
     // ============================================================================
-    // Adaptive Quality Reduction
-    // ============================================================================
-
-    /**
-     * Apply adaptive quality reduction based on the budget type that's over
-     */
-    applyAdaptiveReduction(type?: BudgetType): void {
-        const specificType = type || this.findMostOverBudget();
-        if (!specificType) return;
-
-        const budget = this.budgets.get(specificType);
-        if (!budget) return;
-
-        const utilization = this.getBudgetUtilization(specificType);
-        if (utilization < budget.adaptiveThreshold * 100) return;
-
-        let changed = false;
-
-        switch (specificType) {
-            case 'frameTime':
-                changed = this.reduceForFrameTime();
-                break;
-            case 'memory':
-                changed = this.reduceForMemory();
-                break;
-            case 'instances':
-                changed = this.reduceForInstances();
-                break;
-            case 'drawCalls':
-                changed = this.reduceForDrawCalls();
-                break;
-        }
-
-        if (changed) {
-            console.log(
-                `[PerformanceBudget] Applied adaptive reduction for ${specificType}:`,
-                this.adaptiveSettings
-            );
-
-            for (let i = 0; i < this.onAdaptiveChangeCallbacks.length; i++) {
-                const cb = this.onAdaptiveChangeCallbacks[i];
-                try {
-                    cb(this.adaptiveSettings);
-                } catch (e) {
-                    console.error('[PerformanceBudget] Error in adaptive callback:', e);
-                }
-            }
-
-            // Reset consecutive counter after applying reduction
-            this.consecutiveOverBudgetFrames.set(specificType, 0);
-        }
-    }
-
-    private findMostOverBudget(): BudgetType | null {
-        let maxUtilization = 0;
-        let worstType: BudgetType | null = null;
-
-        for (const type of this.budgets.keys()) {
-            const utilization = this.getBudgetUtilization(type);
-            if (utilization > maxUtilization) {
-                maxUtilization = utilization;
-                worstType = type;
-            }
-        }
-
-        return worstType;
-    }
-
-    private reduceForFrameTime(): boolean {
-        let changed = false;
-
-        // Reduce LOD distance
-        if (this.adaptiveSettings.lodDistanceMultiplier > 0.5) {
-            this.adaptiveSettings.lodDistanceMultiplier *= 0.9;
-            changed = true;
-        }
-
-        // Reduce shadow distance
-        if (this.adaptiveSettings.shadowDistanceMultiplier > 0.5) {
-            this.adaptiveSettings.shadowDistanceMultiplier *= 0.9;
-            changed = true;
-        }
-
-        // Reduce particle density
-        if (this.adaptiveSettings.particleDensityMultiplier > 0.3) {
-            this.adaptiveSettings.particleDensityMultiplier *= 0.9;
-            changed = true;
-        }
-
-        // Enable aggressive batching if not already
-        if (!this.adaptiveSettings.aggressiveBatching) {
-            this.adaptiveSettings.aggressiveBatching = true;
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    private reduceForMemory(): boolean {
-        let changed = false;
-
-        // Enable distant foliage unloading
-        if (!this.adaptiveSettings.unloadDistantFoliage) {
-            this.adaptiveSettings.unloadDistantFoliage = true;
-            changed = true;
-        }
-
-        // Reduce LOD distance to unload more
-        if (this.adaptiveSettings.lodDistanceMultiplier > 0.5) {
-            this.adaptiveSettings.lodDistanceMultiplier *= 0.85;
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    private reduceForInstances(): boolean {
-        let changed = false;
-
-        // Enable aggressive batching
-        if (!this.adaptiveSettings.aggressiveBatching) {
-            this.adaptiveSettings.aggressiveBatching = true;
-            changed = true;
-        }
-
-        // Reduce LOD distance
-        if (this.adaptiveSettings.lodDistanceMultiplier > 0.5) {
-            this.adaptiveSettings.lodDistanceMultiplier *= 0.9;
-            changed = true;
-        }
-
-        // Enable distant foliage unloading
-        if (!this.adaptiveSettings.unloadDistantFoliage) {
-            this.adaptiveSettings.unloadDistantFoliage = true;
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    private reduceForDrawCalls(): boolean {
-        let changed = false;
-
-        // Enable mesh merging
-        if (!this.adaptiveSettings.meshMerging) {
-            this.adaptiveSettings.meshMerging = true;
-            changed = true;
-        }
-
-        // Enable aggressive batching
-        if (!this.adaptiveSettings.aggressiveBatching) {
-            this.adaptiveSettings.aggressiveBatching = true;
-            changed = true;
-        }
-
-        // Reduce LOD distance
-        if (this.adaptiveSettings.lodDistanceMultiplier > 0.5) {
-            this.adaptiveSettings.lodDistanceMultiplier *= 0.9;
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    /**
-     * Get current adaptive quality settings
-     */
-    getAdaptiveSettings(): AdaptiveSettings {
-        return { ...this.adaptiveSettings };
-    }
-
-    /**
-     * Reset adaptive settings to default
-     */
-    resetAdaptiveSettings(): void {
-        this.adaptiveSettings = {
-            lodDistanceMultiplier: 1.0,
-            shadowDistanceMultiplier: 1.0,
-            particleDensityMultiplier: 1.0,
-            aggressiveBatching: false,
-            meshMerging: false,
-            unloadDistantFoliage: false,
-        };
-
-        for (let i = 0; i < this.onAdaptiveChangeCallbacks.length; i++) {
-            const cb = this.onAdaptiveChangeCallbacks[i];
-            try {
-                cb(this.adaptiveSettings);
-            } catch (e) {
-                console.error('[PerformanceBudget] Error in adaptive callback:', e);
-            }
-        }
-    }
-
-    // ============================================================================
     // Event Listeners
     // ============================================================================
 
@@ -911,23 +688,6 @@ export class PerformanceBudget {
         const index = this.onViolationCallbacks.indexOf(callback);
         if (index > -1) {
             this.onViolationCallbacks.splice(index, 1);
-        }
-    }
-
-    /**
-     * Register a callback for adaptive settings changes
-     */
-    onAdaptiveChange(callback: (settings: AdaptiveSettings) => void): void {
-        this.onAdaptiveChangeCallbacks.push(callback);
-    }
-
-    /**
-     * Remove an adaptive change callback
-     */
-    offAdaptiveChange(callback: (settings: AdaptiveSettings) => void): void {
-        const index = this.onAdaptiveChangeCallbacks.indexOf(callback);
-        if (index > -1) {
-            this.onAdaptiveChangeCallbacks.splice(index, 1);
         }
     }
 
@@ -983,7 +743,6 @@ export class PerformanceBudget {
     getStatus(): {
         config: PerformanceBudgetConfig;
         metrics: PerformanceMetrics;
-        adaptiveSettings: AdaptiveSettings;
         violations: number;
         isOverBudget: Record<BudgetType, boolean>;
         utilization: Record<BudgetType, number>;
@@ -1009,7 +768,6 @@ export class PerformanceBudget {
         return {
             config: this.config,
             metrics: this.getMetrics(),
-            adaptiveSettings: this.getAdaptiveSettings(),
             violations: this.violations.length,
             isOverBudget,
             utilization,
@@ -1021,7 +779,6 @@ export class PerformanceBudget {
      */
     dispose(): void {
         this.onViolationCallbacks = [];
-        this.onAdaptiveChangeCallbacks = [];
     }
 }
 

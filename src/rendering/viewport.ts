@@ -44,6 +44,8 @@ interface ViewportState {
 }
 
 let state: ViewportState | null = null;
+/** Share of the tier's pixel ratio rendered at; see `setPixelRatioScale`. */
+let pixelRatioScale = 1;
 let dprQuery: MediaQueryList | null = null;
 /** The DPR `dprQuery` was built for. */
 let watchedDpr = 0;
@@ -89,7 +91,7 @@ export function syncViewport(): void {
     const { renderer, camera, maxPixelRatio } = state;
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const ratio = resolvePixelRatio(window.devicePixelRatio, maxPixelRatio);
+    const ratio = resolvePixelRatio(window.devicePixelRatio, maxPixelRatio) * pixelRatioScale;
     // Belt and braces for the media query: a zoom always fires `resize`, so
     // re-arm here too if the DPR moved without a `change` event.
     if (window.devicePixelRatio !== watchedDpr) watchDevicePixelRatio();
@@ -110,6 +112,33 @@ export function syncViewport(): void {
     }
 }
 
+/**
+ * Render below the tier's pixel ratio: the quality governor's resolution lever
+ * where there is no dynamic resolution. Resize listeners are not run: the post
+ * graph follows the drawing buffer by itself, and `syncSize` would rebuild its
+ * materials.
+ */
+export function setPixelRatioScale(scale: number): void {
+    const next = scale > 0 && scale < 1 ? scale : 1;
+    if (next === pixelRatioScale) return;
+    pixelRatioScale = next;
+    if (!state) return;
+    state.renderer.setPixelRatio(
+        resolvePixelRatio(window.devicePixelRatio, state.maxPixelRatio) * next
+    );
+}
+
+/**
+ * Put the renderer back on the current pixel ratio after borrowing it. A saved
+ * value can be stale: the governor may have changed its scale meanwhile.
+ */
+export function restorePixelRatio(): void {
+    if (!state) return;
+    state.renderer.setPixelRatio(
+        resolvePixelRatio(window.devicePixelRatio, state.maxPixelRatio) * pixelRatioScale
+    );
+}
+
 /** Run `listener` after every resize / DPR change. Returns an unsubscribe function. */
 export function onViewportResize(listener: ViewportListener): () => void {
     listeners.add(listener);
@@ -125,5 +154,6 @@ export function __resetViewportForTests(): void {
     dprQuery = null;
     watchedDpr = 0;
     state = null;
+    pixelRatioScale = 1;
     listeners.clear();
 }

@@ -169,6 +169,14 @@ userData, a wrong `minScale`, a scratch view not rebuilt after memory growth,
 for `z`, a shifted sampler `z`, and in the ribbon a flipped face normal, no
 zeroing, no normalizing, no `|| 1` guard and a wrong corner index.
 
+## `npm run test:quality-governor`
+
+Inside `test:fast`. The quality governor on synthetic frame traces (steady
+60 fps, GPU and CPU overload, one hitch, load at the threshold, a 30 Hz display,
+a frame cap, a restored tab), its level tables, the shadow refresh flags
+against Three's shadow nodes, and the particle density on the CPU particle
+system. It does not measure real frame times.
+
 ## Garden DSP: `test:dsp-render`, `test:garden-events`, `test:generative-scheduler`
 
 All three are inside `test:fast`. `test:garden-events` (the worklet's SPSC
