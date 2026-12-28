@@ -13,12 +13,12 @@ import { uTime } from '../foliage/index.ts';
 import { createMelodyRibbon } from '../foliage/ribbons.ts';
 import { createSparkleTrail } from '../foliage/sparkle-trail.ts';
 import { createStrobePulse } from '../foliage/strobe.ts';
-import { ensureGameplay, preloadGameplay } from '../gameplay/lazy.ts';
+import { preloadGameplay } from '../gameplay/lazy.ts';
 import { initAwakenedPersistenceIfNeeded } from '../systems/awakened/awakened-persistence-api.ts';
 import { log } from '../utils/log.ts';
 import { startPhase, endPhase, recordWarmupMetrics } from '../utils/startup-profiler.ts';
 import { FEATURE_FLAGS } from './config.ts';
-import type { CompileTarget } from '../rendering/shader-warmup.ts';
+import type { RehearsedPipeline } from '../rendering/shader-warmup.ts';
 import { isWebGLNodeBackend, type CandyRenderer } from './init.ts';
 import { isAutomation } from './platform/run-mode.ts';
 import { getStartupCapabilities } from './startup/capabilities.ts';
@@ -52,10 +52,15 @@ export function initDeferredVisualsDependencies(
     rendererRef = renderer;
 }
 
-export function initDeferredVisuals() {
+/**
+ * Build the deferred visuals that do not exist yet. Resolves once the lazy
+ * gameplay meshes are in the scene too (the rest is there on return), or have
+ * failed to load; the shader warmup waits for that before it collects its set.
+ */
+export function initDeferredVisuals(): Promise<void> {
     if (!sceneRef || !cameraRef) {
         console.warn('[Deferred] Cannot initialize visuals: scene or camera not set');
-        return;
+        return Promise.resolve();
     }
 
     // Arm the GPU compute library in the background so the GPU foliage passes
@@ -75,13 +80,14 @@ export function initDeferredVisuals() {
         });
 
     // Prefetch gameplay chunk in parallel with visual init (#1361)
-    void preloadGameplay().then((gp) => {
+    const gameplayMeshes = preloadGameplay().then((gp) => {
         if (!sceneRef) return;
         if (gp.jitterMineSystem.mesh && !gp.jitterMineSystem.mesh.parent) {
             sceneRef.add(gp.jitterMineSystem.mesh);
             log.info('Deferred', 'Jitter Mine System initialized');
         }
         gp.chordStrikeSystem.addToScene(sceneRef);
+        gp.addBlasterToScene(sceneRef);
         if (!harpoonLine) {
             harpoonLine = gp.createHarpoonLine();
             sceneRef.add(harpoonLine);
@@ -185,6 +191,9 @@ export function initDeferredVisuals() {
     console.timeEnd('Musical Elements');
 
     console.timeEnd('Deferred Visuals Init');
+    return gameplayMeshes.catch((err: unknown) => {
+        console.warn('[Deferred] Gameplay meshes unavailable:', err);
+    });
 }
 
 /**
@@ -199,10 +208,10 @@ export function applyAwakenedPersistenceAfterWorldLoad(): void {
 }
 
 // --- DEFERRED INCREMENTAL SHADER WARMUP ---
-// Runs 2 seconds after world generation and compiles the generated world with
-// `renderer.compileAsync()` in chunks (rendering/shader-warmup.ts), so the
-// pipelines the next frames need already exist and no task blocks for long.
-// Objects the boot pass already compiled are skipped, so nothing compiles twice.
+// Runs 2 seconds after world generation and compiles the part of the generated
+// world that was out of view at the spawn (rendering/shader-warmup.ts), a few
+// objects per task. Objects the boot and spawn passes already compiled are
+// skipped, so nothing compiles twice.
 
 /** Set to true to cancel an in-progress deferred warmup (e.g. on scene transition). */
 let _warmupAborted = false;
@@ -216,7 +225,7 @@ export function runDeferredWarmup(
     scene: THREE.Scene,
     camera: THREE.Camera,
     renderer: CandyRenderer,
-    compileTarget?: (() => CompileTarget | null) | null
+    pipeline: RehearsedPipeline | null
 ) {
     _warmupAborted = false;
 
@@ -227,6 +236,7 @@ export function runDeferredWarmup(
 
         // Check CI and instant-boot bypass here
         if (
+            !pipeline ||
             isAutomation() ||
             (typeof window !== 'undefined' && window.__bootInstant === true)
         ) {
@@ -238,19 +248,14 @@ export function runDeferredWarmup(
             return;
         }
 
-        // Put the rainbow blaster's particle material in the scene so it compiles too.
-        const dummyOrigin = new THREE.Vector3(0, -9999, 0);
-        const dummyDir = new THREE.Vector3(0, 1, 0);
-        const gp = await ensureGameplay();
-        gp.fireRainbow(scene, dummyOrigin, dummyDir);
-
         let warmupBatches = 0;
         let warmupBatchMaxMs = 0;
 
         try {
-            const { compileSceneProgressively } = await import('../rendering/shader-warmup.ts');
-            const stats = await compileSceneProgressively(renderer, scene, camera, {
-                target: compileTarget ?? null,
+            const { rehearseFrame } = await import('../rendering/shader-warmup.ts');
+            const stats = await rehearseFrame(renderer, scene, camera, pipeline, {
+                // The player is moving: leave each frame room for the game.
+                sliceMs: 8,
                 shouldAbort: () => _warmupAborted,
             });
             warmupBatches = stats.chunks;
@@ -258,7 +263,7 @@ export function runDeferredWarmup(
 
             log.info(
                 'Deferred',
-                `✅ Scene shaders pre-compiled (${stats.objects} objects, ${stats.alreadyCompiled} from boot, ${warmupBatches} chunk${warmupBatches !== 1 ? 's' : ''}, ` +
+                `✅ Scene shaders pre-compiled (${stats.objects} objects, ${stats.alreadyCompiled} already done, ${warmupBatches} chunk${warmupBatches !== 1 ? 's' : ''}, ` +
                     `max ${warmupBatchMaxMs.toFixed(0)} ms/chunk${stats.aborted ? ', aborted' : ''}).`
             );
         } catch (e) {

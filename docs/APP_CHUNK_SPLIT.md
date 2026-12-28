@@ -191,7 +191,7 @@ post-FX uniforms and explore-camera APIs via `PhotoModeInitOptions`.
 | `gameplay`         | `preloadGameplay()` / abilities                                                  | `src/gameplay/lazy.ts`                               |
 | `save-ui`          | `openSaveMenu`                                                                   | `src/ui/save-menu/lazy.ts`                           |
 | `map-loader`       | map fetch                                                                        | dynamic `import()` from `generation-core.ts`         |
-| `shader-warmup`    | Loading warmup phase                                                             | `deferred-init.ts`                                   |
+| `shader-warmup`    | Boot, spawn-view and deferred shader warmup                                      | `core/main/shader-warmup.ts`, `deferred-init.ts`     |
 | `accessibility-ui` | First accessibility menu open                                                    | `accessibility-menu-lazy.ts`                         |
 
 ## Power-tier loading

@@ -73,6 +73,7 @@
         "test:frame-alloc-parity": "tsx --import ./tests/support/register-wasm-hooks.mjs --test tests/weather-ecosystem-claims.test.ts tests/foliage-animation-alloc.test.ts tests/fauna-matrices.test.ts tests/ribbon-normals.test.ts",
         "test:progression": "tsx tests/progression-reachability.test.ts && tsx --import ./tests/support/register-wasm-hooks.mjs tests/progression-effects.test.ts",
         "test:garden-live": "node tests/garden-live.mjs",
+        "test:warmup-live": "node tests/shader-warmup-live.mjs",
         "test:garden-placement": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/garden-placement.test.ts",
         "test:garden-sequencer": "tsx tests/garden-sequencer.test.ts",
         "test:garden-instruments": "tsx --import ./tests/support/register-wasm-hooks.mjs tests/garden-instruments.test.ts",

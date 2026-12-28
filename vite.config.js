@@ -275,10 +275,12 @@ export default defineConfig({
                     if (id.includes('/src/foliage/batcher-telemetry.ts')) {
                         return 'telemetry';
                     }
-                    // Import-free rendering leaves (hitch counter, dynamic resolution,
+                    // Import-free rendering leaves (hitch and compile counters, dynamic resolution,
                     // backend checks, viewport sizing): own chunk, so `app` does not grow.
                     if (
                         id.includes('/src/rendering/frame-hitches.ts') ||
+                        id.includes('/src/rendering/light-order.ts') ||
+                        id.includes('/src/rendering/shader-compiles.ts') ||
                         id.includes('/src/rendering/dynamic-resolution.ts') ||
                         id.includes('/src/rendering/renderer-mode.ts') ||
                         id.includes('/src/rendering/viewport.ts')

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { installFrameHitchCounter } from '../rendering/frame-hitches.ts';
 import { createGpuFrameTimer, type GpuFrameTimer } from '../rendering/gpu-frame-timer.ts';
+import { setShaderCompilePhase } from '../rendering/shader-compiles.ts';
 import { getPhotoMode } from '../systems/photo-mode/lazy.ts';
 import { player } from '../systems/physics/index.ts';
 import { profiler } from '../utils/profiler.ts';
@@ -82,7 +83,9 @@ export function animate() {
         }
     }
 
-    if (!_firstFrameLogged) {
+    const firstFrame = !_firstFrameLogged;
+    if (firstFrame) {
+        setShaderCompilePhase('firstFrame');
         // The map's seed is known by the first frame; the sim stream starts from it.
         simRng.setSeed(getWorldSeed());
     }
@@ -119,4 +122,5 @@ export function animate() {
         gpuFrameTimer.endFrame();
     }
     frameHitches.endFrame(performance.now());
+    if (firstFrame) setShaderCompilePhase('play');
 }
