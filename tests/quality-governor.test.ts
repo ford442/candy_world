@@ -684,11 +684,25 @@ console.log('particle density');
 
 {
     const count = 100;
-    const audio = { low: 0, mid: 0, high: 0, beat: false, groove: 0, kickTrigger: 0, windX: 0, windZ: 0, windSpeed: 0 };
-    const lives = (system: CPUParticleSystem) => (system as unknown as { lives: Float32Array }).lives;
+    const audio = {
+        low: 0,
+        mid: 0,
+        high: 0,
+        beat: false,
+        groove: 0,
+        kickTrigger: 0,
+        windX: 0,
+        windZ: 0,
+        windSpeed: 0,
+    };
+    const lives = (system: CPUParticleSystem) =>
+        (system as unknown as { lives: Float32Array }).lives;
 
     const burst = new CPUParticleSystem({ type: 'sparks', count, oneShot: true });
-    const live = () => lives(burst).subarray(40).filter((life) => life > 0).length;
+    const live = () =>
+        lives(burst)
+            .subarray(40)
+            .filter((life) => life > 0).length;
     for (let i = 0; i < count; i++) {
         burst.spawn({ position: new THREE.Vector3(), life: 0.5 });
     }
