@@ -5,13 +5,13 @@ is room, on every backend and without a reload. Dynamic resolution alone needs
 WebGPU with `timestamp-query` and only sees GPU time; this covers the WebGL2
 fallback, devices without timestamps and CPU-bound machines.
 
-| File (`src/rendering/`)      | Role |
-| ---------------------------- | ---- |
-| `quality-governor.ts`        | The controller: `step(state, sample, config)`. No imports, no allocations, its own clock |
-| `quality-levers.ts`          | What each level of each lever sets |
-| `quality-governor-runtime.ts`| One sample per frame, levels applied to the real targets |
-| `quality-governor-lazy.ts`   | In `app`: the player's switch, `?governor=`, the refresh probe, the lazy load |
-| `shadow-refresh.ts`          | How often shadow maps redraw |
+| File (`src/rendering/`)       | Role                                                                                     |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| `quality-governor.ts`         | The controller: `step(state, sample, config)`. No imports, no allocations, its own clock |
+| `quality-levers.ts`           | What each level of each lever sets                                                       |
+| `quality-governor-runtime.ts` | One sample per frame, levels applied to the real targets                                 |
+| `quality-governor-lazy.ts`    | In `app`: the player's switch, `?governor=`, the refresh probe, the lazy load            |
+| `shadow-refresh.ts`           | How often shadow maps redraw                                                             |
 
 The first three are the lazy `quality-governor` chunk.
 
@@ -52,13 +52,13 @@ The target is 16.7 ms, or the display's refresh interval if that is slower.
 Level 0 is the player's graphics level: the governor only ever goes below it. No
 level recompiles a material.
 
-| Lever      | Helps   | Levels below full | Sets |
-| ---------- | ------- | ----------------- | ---- |
+| Lever      | Helps   | Levels below full                                                                    | Sets                                    |
+| ---------- | ------- | ------------------------------------------------------------------------------------ | --------------------------------------- |
 | resolution | GPU     | 0.9, 0.8, 0.7, 0.6 scene scale with dynamic resolution; else 0.85, 0.7 × pixel ratio | `PassNode` scale / `setPixelRatioScale` |
-| shadows    | GPU+CPU | redraw every 2nd, 3rd, 4th frame (near cascade stays every frame) | `shadow.autoUpdate` / `needsUpdate` |
-| lod        | GPU     | 0.75, 0.55 × LOD distances | `setFoliageLodDistanceScale` |
-| particles  | GPU+CPU | 0.66, 0.4 of each pool | `setParticleDensity` |
-| streaming  | CPU     | 0.6, 0.4 × the per-callback budget | `BackgroundProcessor.setFrameBudgetMs` |
+| shadows    | GPU+CPU | redraw every 2nd, 3rd, 4th frame (near cascade stays every frame)                    | `shadow.autoUpdate` / `needsUpdate`     |
+| lod        | GPU     | 0.75, 0.55 × LOD distances                                                           | `setFoliageLodDistanceScale`            |
+| particles  | GPU+CPU | 0.66, 0.4 of each pool                                                               | `setParticleDensity`                    |
+| streaming  | CPU     | 0.6, 0.4 × the per-callback budget                                                   | `BackgroundProcessor.setFrameBudgetMs`  |
 
 Steps go in the order of `GPU_LADDER` / `CPU_LADDER`. A lever the device cannot
 use is skipped (no shadows on the low tier), as is streaming with an empty queue.
@@ -84,8 +84,8 @@ dynamic-resolution controller.
 ```js
 __qualityGovernor.describe();
 __qualityGovernor.force('resolution', 4); // pin a lever
-__qualityGovernor.release();              // hand it back
-__qualityGovernor.programs;               // must not rise across a level change
+__qualityGovernor.release(); // hand it back
+__qualityGovernor.programs; // must not rise across a level change
 ```
 
 `npm run test:quality-governor` runs the controller on synthetic traces, the
