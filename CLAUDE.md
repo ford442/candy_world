@@ -303,6 +303,10 @@ npm run budget:check  # Verify chunk size constraints
 - `npm run test:supabase-rls`: migration + advisor-style lints + every RLS policy on a plain Postgres (`PGHOST`… ; skipped without one)
 - `npm run check:net-chunk` (after `vite build`): single-player boot never reaches the `net` chunk or supabase-js
 
+### Shader warmup test
+
+- `npm run test:warmup-live` (after `npm run build`, needs Chromium; not in `test:fast`): boots like a player's browser and fails when the first frame compiles more than 2 programs (`window.__shaderCompiles`). See `docs/WEBGPU_CONTEXT.md` ("Shader warmup")
+
 ### WASM Physics Test (`npm run test:wasm`)
 
 - Verifies particle physics stays within world bounds

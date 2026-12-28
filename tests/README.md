@@ -131,7 +131,11 @@ Keep default Play as the PR gate; use `test:world` for integration / nightly run
 
 #### Boot timing (`npm run test:boot:timing`)
 
-Playwright preview + `?boot=instant&graphics=low`. Records phase durations and asserts spawn count ≤ 80. Default budgets in `tests/boot-budgets.json` are generous for headless CI; `STRICT_BOOT_TIMING=1` uses the 8s product target. **Not** a required PR check.
+Playwright preview, two Enters: a cold one (`?boot=instant&graphics=low`) and one after the start screen has prepared the world (`?boot=play`), which must spawn no ring entities on Enter. Records phase durations and asserts spawn count ≤ 96. `BOOT_TIMING_LOOP=1` keeps the render loop running. Default budgets in `tests/boot-budgets.json` are generous for headless CI; `STRICT_BOOT_TIMING=1` uses the 8s product target. **Not** a required PR check.
+
+#### World preparation (`npm run test:world-preparation`)
+
+Node test on the real map and factories: preparing the spawn ring on the start screen, adopting it on Enter (finished or not), cancelling it, path changes, identical rings under a seed, and the render throttle behind the loading screen. In `test:fast`.
 
 #### Startup capabilities (`npm run test:capabilities`)
 
@@ -152,6 +156,17 @@ Pure Node test of `resolveStartupCapabilities()` (graphics × fallback × URL). 
   a fake `AudioContext`.
 
 See `docs/MUSIC_GARDEN.md`.
+
+### `npm run test:warmup-live` — First Frame Compiles No Shaders
+
+**File**: `tests/shader-warmup-live.mjs`
+
+Boots the built app on WebGL2 at `graphics=low` as a player's browser would (the shader warmup skips
+automation) and reads `window.__shaderCompiles`: the first frame may compile at most 2 programs. It
+does the same with `?postfx=off`. As controls, it blocks the warmup chunk (the first frame must then
+compile programs) and checks that an ordinary automated page still skips the warmup.
+It asserts counts, not times. Needs `npm run build` and Chromium, so it is not in `test:fast` or any
+workflow. See "Shader warmup" in `docs/WEBGPU_CONTEXT.md`.
 
 ### `npm run test:integration` — Full Test Chain
 

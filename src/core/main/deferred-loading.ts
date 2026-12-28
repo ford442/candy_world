@@ -32,7 +32,7 @@ export function scheduleDeferredLoading(ctx: MainContext): void {
     deferredVisualLoader.add(LoadPriority.HIGH, 'deferredVisuals', () => {
         console.log('[Deferred] Loading celestial bodies and aurora (via DeferredLoader)...');
         startPhase('Deferred Visuals Init');
-        initDeferredVisuals();
+        void initDeferredVisuals();
         endPhase('Deferred Visuals Init');
     });
 

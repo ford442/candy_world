@@ -38,6 +38,26 @@ export function getSeededRandom(): number {
     return _rng ? _rng() : Math.random();
 }
 
+/**
+ * Run `fn` on its own random stream, derived from the world seed and `key`.
+ * What it draws (including through `Math.random()`) then depends only on the
+ * seed and the key, not on what ran before, and the shared sequence does not
+ * advance. Synchronous work only. Without a seed there is nothing to reproduce
+ * and `fn` just runs.
+ */
+export function withSeededStream<T>(key: string, fn: () => T): T {
+    if (_seed === null) return fn();
+    let hash = _seed;
+    for (let i = 0; i < key.length; i++) hash = (Math.imul(31, hash) + key.charCodeAt(i)) | 0;
+    const shared = _rng;
+    _rng = mulberry32(hash);
+    try {
+        return fn();
+    } finally {
+        _rng = shared;
+    }
+}
+
 /** Apply (or re-apply) a world seed before generation. Safe to call from opt-in UI. */
 export function applyWorldSeed(seed: number): void {
     const normalized = Math.floor(seed) >>> 0;

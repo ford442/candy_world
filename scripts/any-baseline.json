@@ -1,5 +1,5 @@
 {
-    "total": 512,
+    "total": 513,
     "updatedAt": "2026-12-28",
     "directories": {
         "src/audio": 3,
@@ -36,6 +36,6 @@
         "src/ui": 8,
         "src/ui/save-menu": 9,
         "src/utils": 2,
-        "src/world": 45
+        "src/world": 44
     }
 }

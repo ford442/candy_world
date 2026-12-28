@@ -312,29 +312,23 @@ export function initWebGPUPostProcessing(
     };
 
     /**
-     * The target (and MRT) the scene pass draws the world into, for
-     * `compileSceneProgressively`. Samples mirror `PassNode.setup()`, which
-     * only runs on the first post-FX render: compiling before it with the
-     * target's default 0 samples would build pipelines the frame cannot use.
-     *
-     * None under TRAA. r186 builds node materials asynchronously, and each
-     * build reads `renderer.getMRT()` when it gets to `NodeMaterial.setup()`;
-     * the warmup hands the frame its own target back before those builds
-     * finish (holding it would send the frames in between to the wrong
-     * target), so the later ones came out single-output and were cached for
-     * the MRT context: their pipelines failed for the whole session. The MRT
-     * variants compile on first draw instead.
+     * The scene pass alone, for the shader warmup: it draws a few objects at a
+     * time during play, which must not reach the canvas or the temporal
+     * history. The next frame draws the whole pass over it. The renderer state
+     * is what `RenderPipeline.render()` sets around the pass.
      */
-    const compileTarget = () => {
-        if (temporal) return null;
-        const passNode = scenePass as unknown as {
-            renderTarget: THREE.RenderTarget;
-            options: { samples?: number };
-            getMRT(): unknown;
-        };
-        const target = passNode.renderTarget;
-        target.samples = passNode.options.samples ?? 0;
-        return { renderTarget: target, mrt: passNode.getMRT() };
+    const renderScene = () => {
+        const { toneMapping, outputColorSpace } = renderer;
+        renderer.toneMapping = THREE.NoToneMapping;
+        renderer.outputColorSpace = THREE.ColorManagement.workingColorSpace;
+        try {
+            (scenePass as unknown as { updateBefore(frame: object): void }).updateBefore({
+                renderer,
+            });
+        } finally {
+            renderer.toneMapping = toneMapping;
+            renderer.outputColorSpace = outputColorSpace;
+        }
     };
 
     /** GPU frame time from the frame timer; drives dynamic resolution. */
@@ -355,7 +349,7 @@ export function initWebGPUPostProcessing(
             postProcessing.render();
         },
         syncSize,
-        compileTarget,
+        renderScene,
         onGpuFrameTime,
         takeResolutionControl,
         uniforms: {

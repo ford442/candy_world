@@ -280,6 +280,15 @@ function ensureImpostorMesh(): THREE.InstancedMesh {
     return _impostorMesh;
 }
 
+/**
+ * Build the far-impostor mesh the first LOD update would, so the shader warmup
+ * sees it. Call once foliage is registered.
+ */
+export function prepareFoliageImpostors(): void {
+    const cfg = getFoliageLodConfig();
+    if (cfg.enabled && cfg.useImpostors && _meshTracks.size > 0) ensureImpostorMesh();
+}
+
 function _billboardMatrixFromCamera(
     camera: THREE.Camera,
     px: number,

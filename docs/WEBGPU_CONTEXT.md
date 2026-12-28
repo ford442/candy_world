@@ -308,33 +308,94 @@ size source.
 
 ## Shader warmup
 
-`compileSceneProgressively()` (`src/rendering/shader-warmup.ts`) calls `renderer.compileAsync()` on
-the real scene with the real camera, in chunks of 48 objects with an event-loop turn between them.
-It runs at boot (`core/main/shader-warmup.ts`, before world generation) and again 2 s after world
-generation (`runDeferredWarmup()` in `core/deferred-init.ts`). Both skip automation; the boot pass
-also skips `safeMode`, the deferred pass `?boot=instant`.
+`rehearseFrame()` (`src/rendering/shader-warmup.ts`) compiles a frame before it is drawn, by running
+the frame's own render path on a few objects at a time. It runs three times:
 
-- **Why:** the old warm-up rendered a clone of each preset material into a 1×1 HalfFloat target
-  without depth or MSAA, then disposed it, which released the pipeline. Only the browser shader
-  cache benefited. Compiling the real objects keeps their render objects, node builder states and
-  pipelines for the next frame.
-- **Chunks without changing the program:** the scene stays the root of every call (so fog, the
-  environment and the full light list are the frame's), and each chunk is selected through camera
-  layer 31 (`WARMUP_LAYER`). Layers, `frustumCulled`, the render target and MRT are swapped and
-  restored synchronously around the call: Three projects and builds before its first `await`.
-- **Target:** Three keys render objects and pipelines on the render target. The post-FX scene pass
-  draws into its own `rgba16float` target with its own 4× MSAA, so `initWebGPUPostProcessing()`
-  exposes `compileTarget()` (the pass target, with samples mirrored from `PassNode.setup()`, and its
-  MRT). Without post-FX the default is the target `render()` itself uses
-  (`renderer._getFrameBufferTarget()`), or the canvas.
-- **A failed pipeline cannot hang boot:** Three 0.171 wrapped `createRenderPipelineAsync()` in a
-  promise that only resolved, so a rejection left `compileAsync()` pending forever; the warmup used
-  to route rejections to the sync `createRenderPipeline()` around each call. Three r172+ always
-  settles it (it logs, marks the pipeline failed and resolves), so that guard is gone. Warmup stops
-  once the renderer reports `_isDeviceLost`.
-- **Once per object:** each renderer remembers which objects it compiled with which material, so the
-  deferred pass skips what the boot pass already built (`alreadyCompiled` in its stats).
-- `forceFullSceneWarmup()` (never called) and the per-material `ShaderWarmup` class are gone.
+| When | Where | Covers |
+| --- | --- | --- |
+| Boot, before the first frame | `warmFirstFrame()` in `core/main/shader-warmup.ts` | The post graph and everything in the scene, hidden objects included. The late meshes are made first (`prepareFoliageImpostors()`, `BerryBatcher`, the gameplay meshes of `initDeferredVisuals()`, waited for up to 3 s). |
+| After world generation, behind the loading screen | `warmSpawnView()`, same file | What the camera sees at the spawn, for up to 20 s, plus up to 5 s for WebGPU pipelines still building. `holdView()` stops the loop from drawing while the world generates; otherwise the frames in between compile it in blocks. |
+| 2 s after the world is entered | `runDeferredWarmup()` in `core/deferred-init.ts` | The rest of the scene, in 8 ms slices. |
+
+All three skip automation. The boot pass also skips `safeMode`, and the spawn pass is skipped
+wherever the boot pass was. The last two skip `?boot=instant`.
+
+### Why not `compileAsync()`
+
+The warmup used to call `renderer.compileAsync(scene, camera)`, and the first frame then compiled
+every one of those objects again (#2242: 24 programs in the first frame on WebGL2 low, 49 pipelines
+on WebGPU medium). Logging each render object's keys in both phases showed the same lights node, the
+same light/fog/environment key and the same geometry. **The render context differed**, and with it
+the material's cache key, which includes `context.id`:
+
+| | Warmup | First frame |
+| --- | --- | --- |
+| Render context | nesting depth **0** | nesting depth **2** (WebGL2 low) |
+| `material.side`, double-sided transparent | 2 (both) | 1, then 0 (back, then front) |
+
+`RenderContexts.get()` keys on how deeply `render()` calls are nested. `compileAsync()` always takes
+depth 0. The post graph draws the world from inside its full-screen quads, at depth 1 (WebGPU
+medium, MSAA), 2 (`low`, FXAA) or 3 (WebGPU high, SMAA + DoF + GTAO), so nothing compiled for depth 0
+could be reused. `compileAsync()` has three more gaps: it builds a double-sided transparent material
+after `renderObject()` has put `side` back, it skips shadow passes, and it loses the MRT during its
+async node builds. A rehearsal has none of them, because the frame's code decides all of it. That
+includes TRAA, which the old warmup had to leave out.
+
+### How a rehearsal works
+
+- **The first one** on a backend runs the whole frame with no objects. That compiles the post graph
+  and shows how deep the scene pass is nested. Later slices call `PostFxPipeline.renderScene()`, the
+  scene pass alone, with `renderer._callDepth` set to that depth. Without a post graph
+  (`?postfx=off`) a slice is `render()` itself.
+- **Slices** select their objects through camera layer 31 (`WARMUP_LAYER`). The scene stays the root,
+  so fog, environment and lights are the frame's. Layers, visibility and culling flags are swapped
+  and restored within one synchronous call. The page gets a turn after each slice, and the slice size
+  adapts to `sliceMs`.
+- **Pipelines are created asynchronously** (`_pipelines.getForRender(ro, promises)`).
+- **Slices draw nothing** (`_pipelines.isReady` answers false). Drivers finish a program on its first
+  draw, and most of what a slice builds is not in view yet. Renders that happen once and are kept,
+  such as Three's PMREM environment, still draw.
+- **The last step** of the boot and spawn passes is one real whole frame, then a wait of at most 1 s
+  for the GPU to run it. The set is collected again first, because the world keeps streaming.
+- **Once per object, backend and light set:** later passes skip what is already compiled. A swapped or
+  `needsUpdate` material, another set of lights, or a backend rebuilt by device recovery compiles
+  again.
+
+This reaches into private members of Three's renderer (`_callDepth`, `_pipelines`, `_nodes`), checked
+against r186. If an upgrade renames them the warmup stops helping but nothing breaks, and
+`npm run test:warmup-live` goes red.
+
+### Light order
+
+Three hashes the ids of the scene's lights **in traversal order** into every lit material's key, but
+sorts them by id before writing the shader. Moving one light in the scene graph therefore rebuilt
+every lit shader into the shader it already was; entering the world did that. `keepLightOrder()`
+(`src/rendering/light-order.ts`) hands the lights over in id order. Adding or removing a light, or
+toggling its `visible` or `castShadow`, still recompiles every lit material: fade `intensity` instead.
+
+### Counting compiles
+
+`window.__shaderCompiles = { warmup, firstFrame, play }` (`src/rendering/shader-compiles.ts`) counts
+`linkProgram()` calls on WebGL2, and `createRenderPipeline()` plus `createRenderPipelineAsync()` calls
+on WebGPU. `firstFrame` is the game loop's first frame; `play` is everything after it, including the
+spawn and deferred passes.
+
+Measured in headless Chromium on SwiftShader, before and after #2242. "Entering" is world generation
+and the spawn pass, behind the loading screen. "Play" is everything after it until the run ended, 10
+to 15 s of play plus any frozen frame:
+
+| | Boot warmup | First frame | Entering | Play |
+| --- | --- | --- | --- | --- |
+| WebGL2 `low` (programs) | 31 → 69 | 24 → **0** | 5 → 60 | 82 → 14 |
+| WebGPU `low` (pipelines) | 29 → 70 | 37 → **0** | 0 → 31 | 33 → 4 |
+| WebGPU `medium` | 29 → 88 | 49 → **0** | 0 → 60 | 63 → 3 |
+| WebGPU `high` | 29 → 112 | 64 → **0** | 0 → 61 | 73 → 5 |
+
+What still compiles in play is content that streams in later.
+
+`npm run test:warmup-live` boots the built app like a player's browser (the warmup skips automation)
+and fails when the first frame compiles more than 2 programs. It needs `npm run build` and Chromium,
+and is not in `test:fast`.
 
 ## GPU frame time (timestamp-query)
 
