@@ -761,7 +761,8 @@ export class ComputeParticleSystem {
     ): void {
         this.uniforms.deltaTime = deltaTime;
         this.uniforms.time = performance.now() * 0.001;
-        this.uniforms.count = this.count;
+        // The shader skips indices past this: the last workgroup is not full.
+        this.uniforms.count = this.activeSlots();
         this.uniforms.boundsX = this.config.bounds?.x || 100;
         this.uniforms.boundsY = this.config.bounds?.y || 20;
         this.uniforms.boundsZ = this.config.bounds?.z || 100;
@@ -829,7 +830,7 @@ export class ComputeParticleSystem {
     }): number {
         if (this.usingGPU && this.device && this.particleBuffer) {
             // Only drawn slots, so a burst stays visible at a lower density.
-            const active = activeParticleCount(this.count);
+            const active = this.activeSlots();
             const i = this.nextSpawnIndex % active;
             this.nextSpawnIndex = (i + 1) % active;
 
@@ -896,6 +897,11 @@ export class ComputeParticleSystem {
             return this.cpuFallback.spawn(options);
         }
         return -1;
+    }
+
+    /** Slots in use at the current particle density. */
+    private activeSlots(): number {
+        return this.config.keepAllSlots ? this.count : activeParticleCount(this.count);
     }
 
     public kill(index: number): void {
@@ -972,8 +978,18 @@ export class ComputeParticleSystem {
             const passEncoder = commandEncoder.beginComputePass();
             passEncoder.setPipeline(this.computePipeline!);
             passEncoder.setBindGroup(0, this.bindGroup!);
-            const active = activeParticleCount(this.count);
+            const active = this.activeSlots();
             if (active !== this.activeCount) {
+                // A retired slot keeps its life: clear it, or an old burst comes
+                // back when the density does. Lives follow two vec3 arrays.
+                const previous = this.activeCount || this.count;
+                if (active < previous) {
+                    this.device.queue.writeBuffer(
+                        this.particleBuffer!,
+                        this.count * 32 + active * 4,
+                        new Float32Array(previous - active)
+                    );
+                }
                 this.activeCount = active;
                 this.mesh.geometry.setDrawRange(0, active);
             }
@@ -1099,6 +1115,8 @@ export function createComputeBerries(config: BerryConfig = {}): ComputeParticleS
         center: config.center || new THREE.Vector3(0, 20, 0),
         sizeRange: config.sizeRange || { min: 0.08, max: 0.15 },
         ...config,
+        // Falling berries are collectible, and each holds its slot's index.
+        keepAllSlots: true,
     });
 }
 

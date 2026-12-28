@@ -14,8 +14,12 @@ import type { GovernorRuntime } from './quality-governor-runtime.ts';
 
 export const ADAPTIVE_QUALITY_KEY = 'candy.adaptiveQuality';
 
+/** This page's choice, which holds when storage is unavailable. */
+let chosen: boolean | null = null;
+
 /** The player's switch. On unless they turned it off. */
 export function isAdaptiveQualityEnabled(): boolean {
+    if (chosen !== null) return chosen;
     try {
         return localStorage.getItem(ADAPTIVE_QUALITY_KEY) !== '0';
     } catch {
@@ -24,6 +28,7 @@ export function isAdaptiveQualityEnabled(): boolean {
 }
 
 export function setAdaptiveQualityEnabled(enabled: boolean): void {
+    chosen = enabled;
     try {
         localStorage.setItem(ADAPTIVE_QUALITY_KEY, enabled ? '1' : '0');
     } catch {

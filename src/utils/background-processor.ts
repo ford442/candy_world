@@ -320,8 +320,12 @@ export class BackgroundProcessor {
 
             try {
                 const taskStart = performance.now();
-                const result = task.execute();
-                this.busyMs += performance.now() - taskStart;
+                let result: ReturnType<typeof task.execute>;
+                try {
+                    result = task.execute();
+                } finally {
+                    this.busyMs += performance.now() - taskStart;
+                }
                 if (result instanceof Promise) {
                     await result;
                 }

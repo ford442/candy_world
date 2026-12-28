@@ -44,8 +44,12 @@ The target is 16.7 ms, or the display's refresh interval if that is slower.
   before the next one, up to 16× (about two minutes).
 - **Nothing to gain:** if six steps (or all there are) change nothing, all are
   undone and that frame time becomes the budget until frames get faster. This is
-  how a browser frame cap ends up at full quality. A 30 Hz display is recognised
-  earlier, from the refresh interval probed at boot.
+  how a browser frame cap ends up at full quality. Less time on the CPU or GPU
+  counts as a gain only for the side the first step was meant to relieve, and
+  only if it cost at least 0.75× target: under a cap both can fall. A 30 Hz
+  display is recognised earlier, from the refresh interval probed at boot.
+- **Stalled:** over budget for 8 s with neither side busy (limit `none`) while
+  steps are in effect undoes them the same way.
 
 ## Levers
 
@@ -62,6 +66,14 @@ level recompiles a material.
 
 Steps go in the order of `GPU_LADDER` / `CPU_LADDER`. A lever the device cannot
 use is skipped (no shadows on the low tier), as is streaming with an empty queue.
+
+Particle density never thins a pool whose slot indices gameplay holds
+(`keepAllSlots`, the falling berries), and clears the life of the slots it
+retires, so an old burst does not come back with them.
+
+Background-processor time is measured up to a task's first `await`. Work an
+async task does after that (the decorator section loader) is not in the CPU
+figure.
 
 **One owner per setting.** When the governor loads it takes the scene-pass scale
 from the post-FX pipeline (`takeResolutionControl`), which stops the built-in

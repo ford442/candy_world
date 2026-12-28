@@ -128,6 +128,17 @@ export function setPixelRatioScale(scale: number): void {
     );
 }
 
+/**
+ * Put the renderer back on the current pixel ratio after borrowing it. A saved
+ * value can be stale: the governor may have changed its scale meanwhile.
+ */
+export function restorePixelRatio(): void {
+    if (!state) return;
+    state.renderer.setPixelRatio(
+        resolvePixelRatio(window.devicePixelRatio, state.maxPixelRatio) * pixelRatioScale
+    );
+}
+
 /** Run `listener` after every resize / DPR change. Returns an unsubscribe function. */
 export function onViewportResize(listener: ViewportListener): () => void {
     listeners.add(listener);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { restorePixelRatio } from '../../rendering/viewport.ts';
 
 export interface CaptureStamp {
     seed: number;
@@ -111,6 +112,7 @@ async function renderFrameDataUrl(options: CaptureOptions, scale: number): Promi
     } finally {
         renderer.setPixelRatio(prevRatio);
         renderer.setSize(prevSize.x, prevSize.y, false);
+        restorePixelRatio();
     }
 }
 

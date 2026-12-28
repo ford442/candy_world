@@ -341,8 +341,9 @@ export function updateFoliageBatcherLOD(camera: THREE.Camera, delta: number): vo
 
     camera.getWorldPosition(_cameraPos);
     // A step taken while the clock is frozen (photo mode) has no time to cross-fade over.
+    // The flag outlives running frames: a freeze can cut a cross-fade short.
     const snap = cfg.blendSeconds <= 0 || (_distanceScaleChanged && delta <= 0);
-    _distanceScaleChanged = false;
+    if (snap) _distanceScaleChanged = false;
     const blendT = snap ? 1 : Math.min(1, delta / cfg.blendSeconds);
 
     for (const [mesh, smoothed] of _meshTracks) {

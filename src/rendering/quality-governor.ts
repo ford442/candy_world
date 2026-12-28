@@ -191,6 +191,8 @@ export interface GovernorState {
     quietMs: number;
     overMs: number;
     headroomMs: number;
+    /** Time over budget with neither side busy, while steps are in effect. */
+    stalledMs: number;
     sinceEvaluateMs: number;
     started: boolean;
     suspended: boolean;
@@ -199,6 +201,8 @@ export interface GovernorState {
     raisedAtMs: number;
     /** Set once a step down has bought something. */
     probed: boolean;
+    /** The side the first step set out to relieve. */
+    baseLimit: GovernorLimit;
     baseIntervalMs: number;
     baseCpuMs: number;
     baseGpuMs: number;
@@ -241,12 +245,14 @@ export function createGovernorState(maxLevels: ArrayLike<number>): GovernorState
         quietMs: 0,
         overMs: 0,
         headroomMs: 0,
+        stalledMs: 0,
         sinceEvaluateMs: 0,
         started: false,
         suspended: false,
         backoff: 1,
         raisedAtMs: -1,
         probed: false,
+        baseLimit: 'none',
         baseIntervalMs: 0,
         baseCpuMs: 0,
         baseGpuMs: -1,
@@ -286,6 +292,7 @@ function resetWindow(state: GovernorState): void {
     state.sinceEvaluateMs = 0;
     state.overMs = 0;
     state.headroomMs = 0;
+    state.stalledMs = 0;
 }
 
 function evictOldest(state: GovernorState): void {
@@ -382,6 +389,7 @@ function drop(state: GovernorState, lever: number, config: GovernorConfig): void
     if (state.historyLength === 0) {
         // What the frame cost before any step, to judge whether steps help.
         state.probed = false;
+        state.baseLimit = state.limit;
         state.baseIntervalMs = trimmedMean(state.histInterval, state.count);
         state.baseCpuMs = state.cpuMs;
         state.baseGpuMs = state.gpuMs;
@@ -415,12 +423,17 @@ function revert(state: GovernorState, config: GovernorConfig): void {
 function gained(state: GovernorState, config: GovernorConfig): boolean {
     const interval = trimmedMean(state.histInterval, state.count);
     if (interval <= state.baseIntervalMs * (1 - config.minGain)) return true;
-    const side = 1 - config.minSideGain;
-    // Under a few ms a percentage is noise, so only a meaningful cost counts.
-    if (state.baseCpuMs > config.targetMs / 2 && state.cpuMs <= state.baseCpuMs * side) return true;
-    return state.baseGpuMs > config.targetMs / 2 && state.gpuMs >= 0
-        ? state.gpuMs <= state.baseGpuMs * side
-        : false;
+    // Failing that, only the side the steps set out to relieve counts, and only
+    // when it cost enough to be what holds the frame back: under a frame cap
+    // CPU and GPU time fall too, and the frame rate does not move.
+    const cpuSide = state.baseLimit === 'cpu';
+    const base = cpuSide ? state.baseCpuMs : state.baseGpuMs;
+    const now = cpuSide ? state.cpuMs : state.gpuMs;
+    return (
+        base >= config.targetMs * config.cpuLimitRatio &&
+        now >= 0 &&
+        now <= base * (1 - config.minSideGain)
+    );
 }
 
 function evaluate(
@@ -469,8 +482,15 @@ function evaluate(
         state.headroomMs = 0;
         if (state.limit === 'none') {
             state.overMs = 0;
+            // Late with neither side busy: something no lever touches, such as a
+            // frame cap. Earlier steps cannot be helping, so give them back.
+            if (state.historyLength > 0) {
+                state.stalledMs += elapsedMs;
+                if (state.stalledMs >= config.raiseAfterMs) revert(state, config);
+            }
             return;
         }
+        state.stalledMs = 0;
         state.overMs += elapsedMs;
         if (state.overMs < config.dropAfterMs) return;
         const lever = nextDrop(state, state.limit, blocked);
@@ -484,6 +504,7 @@ function evaluate(
     }
 
     state.overMs = 0;
+    state.stalledMs = 0;
     // Within budget: nothing to blame.
     state.limit = 'none';
     if (state.historyLength === 0) {

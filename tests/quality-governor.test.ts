@@ -4,7 +4,7 @@
  * it must leave alone), then what each level does (`quality-levers.ts`,
  * `shadow-refresh.ts`).
  *
- * Run with: npx tsx tests/quality-governor.test.ts
+ * Run with: npm run test:quality-governor
  */
 
 import * as THREE from 'three';
@@ -12,6 +12,11 @@ import { CPUParticleSystem } from '../src/particles/cpu-particle-system.ts';
 import { setParticleDensity } from '../src/systems/performance-budget/systems-budget.ts';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { shadow as shadowNode } from 'three/tsl';
+import {
+    isAdaptiveQualityEnabled,
+    setAdaptiveQualityEnabled,
+} from '../src/rendering/quality-governor-lazy.ts';
+import { BackgroundProcessor } from '../src/utils/background-processor.ts';
 import {
     createGovernorState,
     defaultGovernorConfig,
@@ -390,6 +395,31 @@ console.log('slow displays and frame caps');
         levelsOf(run.state)
     );
 }
+// A cap on a busy CPU: the steps cut CPU time without moving the frame rate.
+for (const [cpu, gpu, timestamps] of [
+    [10, 9, false],
+    [13, 9, false],
+    [6, 13, true],
+] as const) {
+    const run = play(newRun(ALL_LEVERS, VSYNC), 20, { load: steady(cpu, gpu), timestamps });
+    play(run, 180, { load: steady(cpu, gpu), timestamps, refreshMs: 1000 / 30 });
+    check(
+        `a frame cap ends at full quality with CPU ${cpu} ms, GPU ${gpu} ms`,
+        levelsOf(run.state) === FULL,
+        levelsOf(run.state)
+    );
+}
+{
+    // Steps taken under real load, then a cap arrives and both sides go idle.
+    const run = play(newRun(ALL_LEVERS, VSYNC), 60, { load: steady(6, 28), timestamps: true });
+    const stepped = levelsOf(run.state);
+    play(run, 60, { load: steady(3, 7), timestamps: true, refreshMs: 1000 / 30 });
+    check(
+        'a cap that leaves the GPU idle gives earlier steps back',
+        stepped !== FULL && levelsOf(run.state) === FULL,
+        `${stepped} then ${levelsOf(run.state)}`
+    );
+}
 {
     // The boot probe read 30 Hz on a 60 Hz display (a busy boot). One light
     // view in play is enough to show it was wrong.
@@ -650,6 +680,72 @@ console.log('particle density');
         system.mesh.geometry.drawRange.count === count * 6
     );
     check('and simulates it again', moved(before, 400, count));
+}
+
+{
+    const count = 100;
+    const audio = { low: 0, mid: 0, high: 0, beat: false, groove: 0, kickTrigger: 0, windX: 0, windZ: 0, windSpeed: 0 };
+    const lives = (system: CPUParticleSystem) => (system as unknown as { lives: Float32Array }).lives;
+
+    const burst = new CPUParticleSystem({ type: 'sparks', count, oneShot: true });
+    const live = () => lives(burst).subarray(40).filter((life) => life > 0).length;
+    for (let i = 0; i < count; i++) {
+        burst.spawn({ position: new THREE.Vector3(), life: 0.5 });
+    }
+    setParticleDensity(0.4);
+    for (let i = 0; i < 90; i++) burst.update(1 / 60, new THREE.Vector3(), audio);
+    setParticleDensity(1);
+    burst.update(1 / 60, new THREE.Vector3(), audio);
+    check('an old burst does not come back with the density', live() === 0, `${live()}`);
+
+    const kept = new CPUParticleSystem({ type: 'berries', count, keepAllSlots: true });
+    setParticleDensity(0.4);
+    kept.update(1 / 60, new THREE.Vector3(), audio);
+    const slots = new Set<number>();
+    for (let i = 0; i < count; i++) slots.add(kept.spawn({ position: new THREE.Vector3() }));
+    check(
+        'slots that gameplay tracks are never thinned',
+        slots.size === count && kept.mesh.geometry.drawRange.count >= count * 6,
+        `${slots.size}`
+    );
+    setParticleDensity(1);
+}
+
+console.log('the switch and the streaming budget');
+{
+    const storage = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        get() {
+            throw new Error('storage is off');
+        },
+    });
+    check('on by default without storage', isAdaptiveQualityEnabled());
+    setAdaptiveQualityEnabled(false);
+    check('the choice holds for the page without storage', !isAdaptiveQualityEnabled());
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+}
+{
+    globalThis.requestAnimationFrame = (callback) =>
+        setTimeout(() => callback(performance.now()), 0) as unknown as number;
+    const processor = new BackgroundProcessor();
+    processor.enqueue({
+        id: 'throws',
+        execute: () => {
+            const end = performance.now() + 5;
+            while (performance.now() < end);
+            throw new Error('expected by the test');
+        },
+    });
+    const done = new Promise<void>((resolve) => processor.onComplete(() => resolve()));
+    const { warn, error } = console;
+    console.warn = console.error = () => {};
+    await processor.start();
+    await done;
+    Object.assign(console, { warn, error });
+    const busy = processor.consumeBusyMs();
+    // Two attempts: the first and its retry.
+    check('a task that throws still counts its time', busy >= 9, `${busy.toFixed(1)}`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

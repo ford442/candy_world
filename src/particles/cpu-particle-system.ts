@@ -246,7 +246,7 @@ export class CPUParticleSystem {
         seed?: number;
     }): number {
         // Only drawn slots, so a burst stays visible at a lower density.
-        const active = activeParticleCount(this.count);
+        const active = this.activeSlots();
         const i = this.nextSpawnIndex % active;
         this.nextSpawnIndex = (i + 1) % active;
         const idx = i * 3;
@@ -268,9 +268,17 @@ export class CPUParticleSystem {
         return i;
     }
 
+    /** Slots in use at the current particle density. */
+    private activeSlots(): number {
+        return this.config.keepAllSlots ? this.count : activeParticleCount(this.count);
+    }
+
     /** Simulate and draw only the first `count` slots. */
     private setActiveCount(count: number): void {
         if (count === this.activeCount) return;
+        // A retired slot keeps its life: clear it, or an old burst comes back
+        // when the density does. Continuous types respawn from zero.
+        if (count < this.activeCount) this.lives.fill(0, count, this.activeCount);
         this.activeCount = count;
         // The native kernel copies whole arrays, so it gets views of the live part.
         this.activeBuffers =
@@ -290,7 +298,7 @@ export class CPUParticleSystem {
     // ⚡ OPTIMIZATION: Batched attractor application and quad expansion into a single
     // pass over the particle array, eliminating function call overhead and multiple loops.
     update(deltaTime: number, playerPosition: THREE.Vector3, audioData: ParticleAudioData): void {
-        this.setActiveCount(activeParticleCount(this.count));
+        this.setActiveCount(this.activeSlots());
         const posAttr = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
         const quadPositions = posAttr.array as Float32Array;
         const now = Date.now();
