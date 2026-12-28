@@ -65,7 +65,8 @@ let discoveryRegistrations = 0;
 optimizedDiscovery.registerObject = () => ++discoveryRegistrations;
 
 const grass = initGrassSystem(new THREE.Scene(), 500);
-const enter = (path: 'play' | 'explore' = 'play') => generateMap(weather, undefined, undefined, path);
+const enter = (path: 'play' | 'explore' = 'play') =>
+    generateMap(weather, undefined, undefined, path);
 
 /** Drawn instances over every batcher mesh in the world. */
 function batcherInstances(): number {
@@ -95,7 +96,11 @@ const ring = () =>
     animatedFoliage
         .map((obj) => {
             const numbers = Object.entries(obj.userData)
-                .filter(([key, v]) => typeof v === 'number' && !/index|instanceid|slot|handle|reactivityid/i.test(key))
+                .filter(
+                    ([key, v]) =>
+                        typeof v === 'number' &&
+                        !/index|instanceid|slot|handle|reactivityid/i.test(key)
+                )
                 .sort(([a], [b]) => (a < b ? -1 : 1));
             return JSON.stringify([
                 obj.userData.mapEntityId,

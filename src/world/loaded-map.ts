@@ -26,10 +26,7 @@ async function loadCurrentMap(): Promise<LoadedCandyMap> {
     const source = getMapSourceFromUrl(defaultSource);
     const loaded = await loadMap(source).catch((error) => {
         if (source === defaultSource) throw error;
-        console.warn(
-            `[MapLoader] Failed to load "${source}", falling back to default map.`,
-            error
-        );
+        console.warn(`[MapLoader] Failed to load "${source}", falling back to default map.`, error);
         return loadMap(defaultSource);
     });
     setMapMetadataSeed(loaded.data.metadata?.seed, loaded.data.metadata?.version);

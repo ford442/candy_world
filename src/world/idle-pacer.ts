@@ -41,10 +41,7 @@ export class IdlePacer {
                 requestIdleCallback(
                     (deadline) =>
                         start(
-                            Math.min(
-                                MAX_SLICE_MS,
-                                Math.max(MIN_SLICE_MS, deadline.timeRemaining())
-                            )
+                            Math.min(MAX_SLICE_MS, Math.max(MIN_SLICE_MS, deadline.timeRemaining()))
                         ),
                     { timeout: IDLE_TIMEOUT_MS }
                 );
