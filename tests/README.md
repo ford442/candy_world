@@ -157,6 +157,17 @@ Pure Node test of `resolveStartupCapabilities()` (graphics × fallback × URL). 
 
 See `docs/MUSIC_GARDEN.md`.
 
+### `npm run test:warmup-live` — First Frame Compiles No Shaders
+
+**File**: `tests/shader-warmup-live.mjs`
+
+Boots the built app on WebGL2 at `graphics=low` as a player's browser would (the shader warmup skips
+automation) and reads `window.__shaderCompiles`: the first frame may compile at most 2 programs. It
+does the same with `?postfx=off`. As controls, it blocks the warmup chunk (the first frame must then
+compile programs) and checks that an ordinary automated page still skips the warmup.
+It asserts counts, not times. Needs `npm run build` and Chromium, so it is not in `test:fast` or any
+workflow. See "Shader warmup" in `docs/WEBGPU_CONTEXT.md`.
+
 ### `npm run test:integration` — Full Test Chain
 
 Runs the complete verification pipeline:

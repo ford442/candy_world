@@ -267,7 +267,8 @@ export function updatePostFX(delta: number) {
 }
 
 export function renderPostProcessing() {
-    if (!isAutomation() && postProcessingRef) {
+    // Paused while the warmup compiles the view behind the loading screen.
+    if (!isAutomation() && postProcessingRef && !postProcessingRef.paused) {
         const t0 = performance.now();
         postProcessingRef.render();
         // CPU-side submit cost only — GPU pass time needs a real timestamp

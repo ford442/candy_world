@@ -11,6 +11,7 @@ import {
     armGpuContext,
     extendedRangeConfigured,
     grantedOptionalFeatures,
+    onGpuDeviceRestored,
     probeWebGPU,
     settleWebGLContext,
     timestampQueryGranted,
@@ -23,12 +24,14 @@ import {
     type GpuProbeResult,
 } from '../rendering/gpu-context.ts';
 import { attachProbeDebug, initIrradianceProbes } from '../rendering/irradiance-probes.ts';
+import { keepLightOrder, type LightingLike } from '../rendering/light-order.ts';
 import { initLocalLights } from '../rendering/lights.ts';
 import {
     isWebGLBackendRenderer,
     resolveRendererBackend,
     type RendererBackend,
 } from '../rendering/renderer-mode.ts';
+import { countShaderCompiles } from '../rendering/shader-compiles.ts';
 import { applyShadowSoftness } from '../rendering/shadow-softness.ts';
 import { installViewport } from '../rendering/viewport.ts';
 import { isWebGL2Available } from '../rendering/webgl2-available.ts';
@@ -373,6 +376,13 @@ export async function initScene(): Promise<SceneInitResult> {
         const { refreshStartupCapabilities } = await import('./startup/capabilities.ts');
         refreshStartupCapabilities({ forceWebGL: true });
     }
+
+    keepLightOrder((renderer as unknown as { lighting: LightingLike }).lighting);
+    // window.__shaderCompiles, on this device and on any that replaces it.
+    const countCompiles = () =>
+        countShaderCompiles(renderer.backend as Parameters<typeof countShaderCompiles>[0]);
+    countCompiles();
+    onGpuDeviceRestored(countCompiles);
 
     // Backend, adapter and granted features are known now: freeze the platform
     // capabilities (after armGpuContext, which seeds the light-load hint).

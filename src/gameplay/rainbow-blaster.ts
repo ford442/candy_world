@@ -561,11 +561,15 @@ function getProjectilePool(): ProjectilePool {
 
 let initialized = false;
 
+/** Put the projectile pool in the scene, once. */
+export function addBlasterToScene(scene: THREE.Scene) {
+    if (initialized) return;
+    getProjectilePool().addToScene(scene);
+    initialized = true;
+}
+
 export function fireRainbow(scene: THREE.Scene, origin: THREE.Vector3, direction: THREE.Vector3) {
-    if (!initialized) {
-        getProjectilePool().addToScene(scene);
-        initialized = true;
-    }
+    addBlasterToScene(scene);
     getProjectilePool().fire(origin, direction);
 }
 
@@ -580,10 +584,7 @@ export function updateBlaster(
     const isDay = celestial.sunIntensity > 0.5;
 
     // Ensure pool is in scene (safety)
-    if (!initialized) {
-        getProjectilePool().addToScene(scene);
-        initialized = true;
-    }
+    addBlasterToScene(scene);
 
     getProjectilePool().update(dt, scene, weatherSystem, isDay, renderer);
 }

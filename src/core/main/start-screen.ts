@@ -56,6 +56,7 @@ import {
 } from '../startup-profile.ts';
 import type { MainContext } from './context.ts';
 import { camera, renderer, scene } from './exports.ts';
+import { holdView, warmSpawnView } from './shader-warmup.ts';
 
 function yieldFrame(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, 50));
@@ -266,6 +267,7 @@ export function setupStartScreen(ctx: MainContext): void {
 
         let activeWorldMode: WorldMode = requestedMode;
 
+        const releaseView = holdView(ctx);
         const worldGenResult = await runBootStage('worldGeneration', async () => {
             const previewMushroom = (window as any).previewMushroom;
             if (typeof previewMushroom !== 'undefined' && previewMushroom) {
@@ -375,6 +377,8 @@ export function setupStartScreen(ctx: MainContext): void {
 
             initPresenceFromOptIn(scene, camera, renderer);
 
+            await warmSpawnView(ctx);
+
             loadingScreen.updateProgress(100, 'World generation complete!');
             // The canvas still shows a throttled frame: draw the finished world first.
             renderGate.release();
@@ -387,6 +391,13 @@ export function setupStartScreen(ctx: MainContext): void {
             }
 
             announce('World generated. Welcome to Candy World.', 'assertive');
+        });
+
+        releaseView();
+
+        if (!worldGenResult.success) {
+            throw new Error(worldGenResult.error || 'World generation failed');
+        }
         }).finally(() => renderGate.release());
 
         try {
@@ -485,7 +496,7 @@ export function setupStartScreen(ctx: MainContext): void {
                     void runBootStage('deferredVisuals', () => {
                         console.log('[Deferred] Loading celestial bodies and aurora...');
                         startPhase('Deferred Visuals Init');
-                        initDeferredVisuals();
+                        void initDeferredVisuals();
                         endPhase('Deferred Visuals Init');
                     });
                 },
@@ -495,7 +506,7 @@ export function setupStartScreen(ctx: MainContext): void {
                 id: 'shader_warmup',
                 priority: 90,
                 execute: () => {
-                    runDeferredWarmup(scene, camera, renderer, ctx.postProcessing?.compileTarget);
+                    runDeferredWarmup(scene, camera, renderer, ctx.postProcessing);
                 },
             });
 
