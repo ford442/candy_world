@@ -14,6 +14,7 @@ export function getWorldGenerationToken(): number {
 
 /** Start a new generation run; returns its token. */
 export function bumpWorldGenerationToken(): number {
-    worldGenerationToken = Date.now();
+    // Strictly increasing: two runs can start within one millisecond.
+    worldGenerationToken = Math.max(Date.now(), worldGenerationToken + 1);
     return worldGenerationToken;
 }

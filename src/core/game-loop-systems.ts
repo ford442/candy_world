@@ -45,6 +45,7 @@ import { renderPostProcessing, updatePostFX } from './game-loop-postfx.ts';
 import { updateStreamingPhase } from './game-loop-streaming.ts';
 import { updateVisualsPhase } from './game-loop-visuals.ts';
 import { updateInputActions } from './input/actions/frame.ts';
+import { renderGate } from './render-gate.ts';
 import type { FrameContext, FrameSource, System, SystemScheduler } from './scheduler/index.ts';
 
 type VisualsState = ReturnType<typeof updateVisualsPhase>;
@@ -310,7 +311,8 @@ export const FRAME_SYSTEMS: readonly System[] = [
         id: 'render',
         phase: 'postfx',
         maxConsecutiveErrors: Infinity,
-        update: () => renderPostProcessing(),
+        // Throttled while a loading screen covers the canvas (render-gate.ts).
+        update: () => renderGate.frame(performance.now(), renderPostProcessing),
     },
 ];
 

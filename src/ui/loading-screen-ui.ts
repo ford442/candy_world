@@ -538,6 +538,11 @@ export class LoadingScreen {
         return this.isVisible;
     }
 
+    /** True while it covers the canvas: shown, and not yet on its way out. */
+    isCovering(): boolean {
+        return this.isVisible && !this.isComplete;
+    }
+
     /**
      * Get current progress information
      */

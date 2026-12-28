@@ -304,6 +304,19 @@ export class WeatherSystem {
         this.trackedShrubs.push(shrub);
     }
 
+    /** Forget a tree, shrub or mushroom that was despawned. */
+    unregisterPlant(plant: THREE.Object3D): void {
+        const lists: THREE.Object3D[][] = [
+            this.trackedTrees,
+            this.trackedShrubs,
+            this.trackedMushrooms,
+        ];
+        for (const list of lists) {
+            const index = list.indexOf(plant);
+            if (index > -1) list.splice(index, 1);
+        }
+    }
+
     /**
      * Register a flower for tracking
      */

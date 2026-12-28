@@ -3,6 +3,7 @@
 // Ability triggers (jitter mine / chord strike) stay in gameplay to preserve frame order.
 
 import { profiler } from '../utils/profiler.ts';
+import { isSpawnRingHeld } from '../world/chunk-streamer.ts';
 import { animatedFoliage, foliageMushrooms, foliageClouds } from '../world/state.ts';
 import { isExploreActive, getExploreCamera, updateExploreCamera } from './camera-modes.ts';
 import {
@@ -15,7 +16,8 @@ import { keyStates } from './input/index.ts';
 /** Interaction raycasts / hover — early in the frame, before visuals. */
 export function updateInteractionPhase(delta: number): void {
     profiler.measure('Interaction', () => {
-        if (interactionSystemRef && cameraRef) {
+        // A ring prepared behind the start screen is not there to interact with yet.
+        if (interactionSystemRef && cameraRef && !isSpawnRingHeld()) {
             _interactionLists[0] = animatedFoliage || [];
             _interactionLists[1] = foliageMushrooms || [];
             _interactionLists[2] = foliageClouds || [];
