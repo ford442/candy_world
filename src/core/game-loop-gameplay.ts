@@ -8,6 +8,7 @@ import { getGroundHeight } from '../systems/ground-system.ts';
 import { onNightMarketChordStrike, updateNightMarketStamps } from '../systems/night-market-stamps.ts';
 import { player } from '../systems/physics/index.ts';
 import { profiler } from '../utils/profiler.ts';
+import { isSpawnRingHeld } from '../world/chunk-streamer.ts';
 import { foliageClouds } from '../world/state.ts';
 import { getHarpoonLine } from './deferred-init.ts';
 import { safeSystemUpdate, safeUpdateBatcher, rendererRef, sceneRef, weatherSystemRef, cameraRef } from './game-loop-core.ts';
@@ -90,7 +91,10 @@ export function updateGameplayPhase(delta: number, t: number, exploreActive: boo
         }
 
         harmonyOrbSystem.update(delta, audioState, player.position);
-        updateNightMarketStamps(delta, player.position, circadianController.getPhase());
+        // No stamps for standing near a stall that is waiting behind the start screen.
+        if (!isSpawnRingHeld()) {
+            updateNightMarketStamps(delta, player.position, circadianController.getPhase());
+        }
 
         safeSystemUpdate(
             () => updateFallingClouds(delta, foliageClouds, getGroundHeight),

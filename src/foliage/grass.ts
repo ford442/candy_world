@@ -113,6 +113,20 @@ export function addGrassInstance(x: number, y: number, z: number) {
     mesh.instanceMatrix.needsUpdate = true;
 }
 
+/** How much grass is planted now; see {@link restoreGrassInstances}. */
+export type GrassMark = ReadonlyArray<{ mesh: THREE.InstancedMesh; count: number }>;
+
+export function markGrassInstances(): GrassMark {
+    return grassMeshes.map((mesh) => ({ mesh, count: mesh.count }));
+}
+
+/** Drop every blade planted since `mark`. Blades only ever append, so this undoes them exactly. */
+export function restoreGrassInstances(mark: GrassMark): void {
+    for (const { mesh, count } of mark) {
+        if (mesh.count > count) mesh.count = count;
+    }
+}
+
 export function createGrass(options: { color?: number | string | THREE.Color, shape?: 'tall' | 'bushy' } = {}) {
     const { color = 0x7CFC00, shape = 'tall' } = options;
     const material = createClayMaterial(color);
