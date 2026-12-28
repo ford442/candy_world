@@ -131,14 +131,13 @@ them. Presence peers share a seed, so they share the season, the fronts and the 
 
 | Item                                    | Why it waits                                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Kick-drum geysers firing more in summer | Geysers only erupt from the night-gated sky wave, and the kick channel they read is never filled in. |
+| Kick-drum geysers firing more in summer | Geysers erupt on the kick and the `geyserBurst` cue; nothing scales either by season yet.            |
 | Longer summer days, Night Market hours  | The day length is a constant read across the codebase; nights already grew 40% with the cycle fix.   |
 | Heat shimmer                            | Post-FX does not run in CI or screenshots, so it could not be verified.                              |
 | Sky-wave cue on weather changes         | The sky wave is night-gated; the announcer marks transitions instead.                                |
 | Snow particles                          | Winter precipitation still renders as rain.                                                          |
 | Autumn leaf debris                      | Candy debris has no drag or flutter; leaves need their own emitter.                                  |
 | Mode shift to dorian / minor            | Would override each biome's own scale, and needs tuning by ear.                                      |
-| Animated fireflies                      | Their compute node is never dispatched — a separate bug.                                             |
 | HUD season indicator                    | The announcer covers season changes for now.                                                         |
 
 ## Code map

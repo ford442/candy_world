@@ -54,7 +54,7 @@ export interface IntegratedFireflyOptions {
 
 /**
  * Drop-in replacement for createFireflies from foliage/fireflies.ts
- * Automatically uses GPU compute when available
+ * Uses the compute system when asked and WebGPU exists, else the vertex-animated mesh.
  */
 export function createIntegratedFireflies(options: IntegratedFireflyOptions = {}): THREE.Object3D {
     const { 
@@ -101,7 +101,7 @@ export function createIntegratedFireflies(options: IntegratedFireflyOptions = {}
         }
     }
     
-    // Fallback to legacy CPU-based fireflies
+    // Vertex-animated fireflies: no compute pass and no CPU simulation
     const legacy = createLegacyFireflies(count, areaSize);
     
     metrics.set('fireflies', {
@@ -111,7 +111,7 @@ export function createIntegratedFireflies(options: IntegratedFireflyOptions = {}
         cpuFallback: true
     });
     
-    console.log(`[Particles] CPU Fireflies: ${count} particles (WebGPU unavailable or disabled)`);
+    console.log(`[Particles] Vertex-animated fireflies: ${count} particles`);
     
     return legacy;
 }

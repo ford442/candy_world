@@ -91,6 +91,33 @@ camera; `perturbNormal()` already converts).
 
 Full and Lite (`?lite`) both enter the world on WebGL2; the Play / Explore / Core paths are the same.
 
+## Storage buffers in materials
+
+The GLSL builder has no storage buffers in a vertex shader. A `storage(buffer).element(i)` read in a
+material becomes a vertex attribute and **`i` is dropped**: the attribute advances per instance for a
+`StorageInstancedBufferAttribute` and per vertex for a `StorageBufferAttribute`. So such a read is
+only right at `instanceIndex` on an instanced buffer, or at `vertexIndex` on a plain one. Anything
+else draws garbage: the fireflies read plain buffers at `instanceIndex` and filled the night sky with
+field-sized additive triangles. With compute off, a buffer also holds only what the CPU uploaded.
+
+For motion that is a function of time, use plain instanced attributes and `uTime`
+(`foliage/fireflies.ts`, checked by `npm run test:fireflies`).
+
+| Module                        | Storage read in its material         | On WebGL2                                                                                                                  |
+| ----------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `foliage/fireflies.ts`        | None (stateless)                     | **Safe**: the same vertex shader as WebGPU                                                                                 |
+| `foliage/pollen.ts`           | Plain buffers at `vertexIndex`       | **Replaced** by the compute system's CPU particles. Without `navigator.gpu` it draws itself: indexed correctly, motionless |
+| `foliage/aurora.ts`           | Instanced buffers at `instanceIndex` | **Hidden**: harmony orbs start at scale 0 and only compute grows them                                                      |
+| `foliage/impacts.ts`          | Instanced buffers at `instanceIndex` | **Hidden**: particles are spawned by compute                                                                               |
+| `foliage/dandelion-seeds.ts`  | Instanced buffers at `instanceIndex` | **Hidden**: seeds are spawned by compute                                                                                   |
+| `foliage/sparkle-trail.ts`    | None (storage in compute only)       | **Hidden**: particles are spawned by compute                                                                               |
+| `foliage/waterfalls.ts`       | Plain buffers at `instanceIndex`     | **Replaced** by `waterfall-batcher.ts` (nothing imports this file). It would fail like the fireflies did                   |
+| `systems/glitch-grenade.ts`   | None (reads plain attributes)        | **Safe**: CPU positions are uploaded every frame                                                                           |
+| `gameplay/rainbow-blaster.ts` | None (reads plain attributes)        | **Safe**: CPU positions are uploaded every frame                                                                           |
+
+Bringing back the hidden effects is tracked in
+[#2255](https://github.com/ford442/candy_world/issues/2255).
+
 ## Debug helpers (WebGL2 only)
 
 | Param / shortcut       | Effect                        |

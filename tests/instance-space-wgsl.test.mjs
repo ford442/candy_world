@@ -53,6 +53,7 @@ const camera = new THREE.PerspectiveCamera();
 const { CloudBatcher } = await import('../src/foliage/cloud-batcher.ts');
 const { createCloud } = await import('../src/foliage/clouds.ts');
 const { ArpeggioFernBatcher } = await import('../src/foliage/arpeggio-batcher.ts');
+const { KickDrumGeyserBatcher } = await import('../src/foliage/kick-drum-geyser-batcher.ts');
 const { MAX_BEND_HEIGHT, applyStandardDeformation } =
     await import('../src/foliage/material-core.ts');
 const { positionLocal } = await import('three/tsl');
@@ -111,6 +112,13 @@ assert.match(
 assert.doesNotMatch(fernCode, /positionLocal\.y - 0\.4/);
 assertBoundedBend(fernCode, 'fern');
 console.log('✅ arpeggio ferns curl in fern space');
+
+// Geyser plumes: placed on high ground, they droop and bend from their base.
+const geysers = new KickDrumGeyserBatcher();
+const geyserCode = vertexMain(geysers.plumeMesh);
+assert.equal(instanceMatrixBuffers(geyserCode), 2, 'plume height is measured from its base');
+assertBoundedBend(geyserCode, 'geyser plume');
+console.log('✅ geyser plumes deform from their own base');
 
 // The default path every other batcher takes.
 const material = new THREE.MeshStandardNodeMaterial();

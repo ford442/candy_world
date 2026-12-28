@@ -232,12 +232,7 @@ function fireScoreEvent(cueIndex: number, nightGate: number, marketGate: number)
         }
 
         case 'geyserBurst':
-            if (
-                kickDrumGeyserBatcher &&
-                typeof (kickDrumGeyserBatcher as any).triggerErupt === 'function'
-            ) {
-                (kickDrumGeyserBatcher as any).triggerErupt();
-            }
+            kickDrumGeyserBatcher.triggerErupt();
             break;
 
         case 'cavePulse':
