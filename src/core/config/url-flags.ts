@@ -11,6 +11,8 @@ import { isAutomation } from '../platform/run-mode.ts';
 //   ?no_audio_react       — skip beat-sync and music-reactivity hooks
 //   ?no_fireflies         — skip firefly particle system
 //   ?no_grass             — skip GPU grass instancing
+//   ?no_prepare           — generate the world on Enter instead of preparing it while the
+//                           start screen is up (docs/WORLD_FOOTPRINT.md)
 //   ?no_fauna             — skip ambient fauna boids + batchers
 //   ?no_awakened          — skip durable glow for music-awakened flora (on by default;
 //                           the Sugar Caves door counts awakened flora)

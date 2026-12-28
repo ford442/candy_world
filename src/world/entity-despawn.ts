@@ -35,6 +35,7 @@ export function despawnEntity(obj: THREE.Object3D, weatherSystem?: WeatherSystem
     if (isDespawned(obj)) return true;
     if (!entities.canDespawn(obj)) return false;
     entities.despawn(entities.adopt(obj), undefined, { weatherSystem });
+    weatherSystem?.unregisterPlant?.(obj);
     safeRemoveAndDispose(foliageGroup, obj);
     (obj.userData as Record<string, unknown>)[DESPAWNED_KEY] = true;
     return true;
