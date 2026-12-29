@@ -16,6 +16,7 @@ import * as v from 'valibot';
 import type { EntitySnapshot } from '../../systems/entity-snapshot/entity-snapshot-types.ts';
 import { gardenFloraIssue } from './garden-flora.ts';
 import { composeIssue, musicStoneSnapshotOk } from './grove-pattern.ts';
+import { readDreamMapRecord } from './reveal-grid.ts';
 
 /** Bump with a matching hop in `migrations.ts`. */
 export const WORLD_DOCUMENT_SCHEMA = 1;
@@ -169,6 +170,12 @@ export const WorldDocumentV1Schema = v.object({
     progress: ProgressSchema,
     player: PlayerSchema,
     meta: MetaSchema,
+    /**
+     * Explored ground (`reveal-grid.ts`). It has its own version, and `WORLD_DOCUMENT_SCHEMA` stays
+     * 1: documents saved before it still load, and a record this build cannot read is dropped
+     * instead of refusing the world. Private to this copy: `validateSharedWorld` removes it.
+     */
+    dreamMap: v.optional(v.pipe(v.unknown(), v.transform(readDreamMapRecord))),
 });
 
 export type AwakenedRecord = v.InferOutput<typeof AwakenedRecordSchema>;

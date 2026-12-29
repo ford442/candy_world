@@ -32,6 +32,7 @@ interface WorldDocumentV1 {
     };
     player: { position: [x, y, z]; yaw: number; season?: SeasonOverride };
     meta: { title?: string; createdAt: number; updatedAt: number; author?: string };
+    dreamMap?: { version: 1; mist: string }; // explored ground, docs/DREAM_MAP.md
 }
 ```
 
@@ -77,6 +78,11 @@ interface WorldDocumentV1 {
   every music stone snapshot and every compose (`grove-pattern.ts`), so a bad
   pattern is refused at load like any other damage. See
   [`GROVE_COMPOSER.md`](./GROVE_COMPOSER.md).
+
+- **Explored ground.** `dreamMap` is outside `progress` on purpose: progress is
+  unioned into the live game when any world opens, and explored ground belongs to
+  one world. It is never published with a shared world, and an unreadable record
+  is dropped instead of refusing the document. See [`DREAM_MAP.md`](./DREAM_MAP.md).
 
 Build mode, the commands and the command log are in
 [`AUTHORING.md`](./AUTHORING.md).

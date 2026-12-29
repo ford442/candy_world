@@ -103,6 +103,7 @@ Related modules live in folders. A folder's `index.ts` is its public surface, bu
 - **`composer/`**: The grove composer (lazy `composer` chunk, loaded once a music stone exists): the music stone's pattern editor and proximity playback through the generative engine. Patterns are `params.pattern` on the stone (`world/document/grove-pattern.ts`), edited by `compose` commands. See `docs/GROVE_COMPOSER.md`
 - **`authoring/`**: In-world build mode (lazy `authoring` chunk; `B` toggles via `build-mode-lazy.ts`). Edits are `world-commands.ts` commands through `edit-history.ts`; those two files sit here but ship in `save-ui`, because save slots replay them. See `docs/AUTHORING.md`
 - **`net/`**: Presence and shared worlds (lazy `net` chunk, which also holds supabase-js): publish/open `?world=` links, live co-editing (`world-sync-protocol.ts`, last-writer-wins per entity), the `validate-world` write path. Schema, RLS and the edge function are in `supabase/`. See `docs/SHARED_WORLDS.md`
+- **`dream-map/`**: The Dream Map (in progress): `map-projection.ts` so far. Explored ground is `world/document/reveal-grid.ts`, live as `WorldDocumentSession.mist`. See `docs/DREAM_MAP.md`
 - **`performance-budget/`**: Performance monitoring and alerts
 - **`interaction.ts`**: Clickable objects, inventory, UI responses
 - **`accessibility.ts`**: The accessibility engine: remappable keys, colour-blind modes, UI scale, motion reduction, announcer integration. The settings menu is `src/ui/accessibility-menu*.ts`; both load in the lazy `accessibility-ui` chunk. See `docs/ACCESSIBILITY.md`
@@ -478,6 +479,7 @@ npm run optimize        # Apply all optimizations (experimental)
 - **Authoring**: `docs/AUTHORING.md` — Build mode, world commands, the WorldDocument command log
 - **Shared worlds**: `docs/SHARED_WORLDS.md` — Publishing, share links, the co-editing protocol and conflict model, RLS
 - **Music Garden**: `docs/MUSIC_GARDEN.md` — The garden DSP engine (AudioWorklet + C++), patches, event transports, timing, and the planned flora slices
+- **Dream Map**: `docs/DREAM_MAP.md` — Explored ground, how it is stored, the map projection, and what is not built yet
 - **Rainbow**: `docs/RAINBOW_OPTICS.md` — The optical model (bow angles, dispersion, scattering table) behind the sky rainbow, and when it forms
 - **Tests**: `tests/README.md` — Detailed test documentation
 - **Copilot Instructions**: `.github/copilot-instructions.md` — Visual style, materials, TSL usage

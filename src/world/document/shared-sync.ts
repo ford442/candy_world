@@ -337,6 +337,8 @@ export class SharedWorldSync {
                     local?.progress ?? record.doc.progress
                 ),
                 player: local?.player ?? record.doc.player,
+                // Never on the server (`validateSharedWorld`); this copy's own.
+                dreamMap: local?.dreamMap,
             };
             await this.deps.local.save(doc);
             this.remember({ ...record, doc });
