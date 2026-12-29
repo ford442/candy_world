@@ -20,6 +20,7 @@ import type { EditHistory, EditHistoryEvent, WorldCommand } from '../../systems/
 import { deserializeWorldCommand } from '../../systems/authoring/world-commands.ts';
 import { COMPACTION_THRESHOLD, compactCommands } from './compaction.ts';
 import { mergeLiveProgress, readLiveProgress, unionProgress } from './progress-bridge.ts';
+import { RevealGrid } from './reveal-grid.ts';
 import type { DocumentCommand, DocumentPlayer, WorldDocumentV1 } from './schema.ts';
 import type { DocumentStore } from './store.ts';
 
@@ -58,6 +59,8 @@ function revertAll(commands: readonly WorldCommand[]): number {
 }
 
 export class WorldDocumentSession {
+    /** Ground explored in the open world. The same object across `switchTo`. */
+    readonly mist = new RevealGrid();
     private doc: WorldDocumentV1;
     private base: DocumentCommand[];
     private live: WorldCommand[] = [];
@@ -73,6 +76,7 @@ export class WorldDocumentSession {
     ) {
         this.doc = cloneJson(doc);
         this.base = this.doc.commands.slice();
+        this.mist.merge(this.doc.dreamMap);
         this.unsubscribe = deps.history.subscribe((event, cmd) => this.onHistory(event, cmd));
     }
 
@@ -149,6 +153,7 @@ export class WorldDocumentSession {
             progress: unionProgress(this.doc.progress, progress),
             player: this.deps.readPlayer?.() ?? this.doc.player,
             meta: { ...this.doc.meta, updatedAt: now },
+            dreamMap: this.mist.toRecord(),
         };
         return cloneJson(doc);
     }
@@ -234,6 +239,9 @@ export class WorldDocumentSession {
             this.saveTimer = null;
         }
         this.revertAll();
+        // Another copy of this world (a save slot, a re-opened link) only adds to its mist.
+        if (next.id !== this.doc.id) this.mist.reset();
+        this.mist.merge(next.dreamMap);
         this.doc = cloneJson(next);
         this.base = this.doc.commands.slice();
         this.lastSavedJson = '';

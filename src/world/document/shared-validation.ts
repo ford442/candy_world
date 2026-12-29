@@ -134,6 +134,8 @@ export function validateSharedWorld(raw: unknown): SharedWorldCheck {
     const parsed = validateWorldDocument(raw);
     if (!parsed.ok) return reject('schema', parsed.error.message);
     const doc = parsed.doc;
+    // Where a player has walked is theirs: it is never published, nor taken from someone's world.
+    delete doc.dreamMap;
     if (!isUuid(doc.id)) {
         return reject('identity', "This world's id isn't a UUID, so it can't be shared.");
     }
