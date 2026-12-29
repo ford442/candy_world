@@ -46,7 +46,7 @@ import {
 } from 'three/webgpu';
 import { getCIAdjustedCount } from '../core/config.ts';
 import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
-import { isAutomation } from '../core/platform/run-mode.ts';
+import { isWorldReducedForAutomation } from '../core/platform/run-mode.ts';
 import {
     uTime,
     uAudioLow,
@@ -197,7 +197,7 @@ export class ComputeParticleSystem {
         this.count = config.count || 10000;
 
         // Check CI bypass here
-        if (isAutomation() && (config.type === 'berries' || config.type === 'gem_sparks')) {
+        if (isWorldReducedForAutomation() && (config.type === 'berries' || config.type === 'gem_sparks')) {
             console.log(
                 `[ComputeParticles] Stub mode activated for ${config.type} in CI/test (headless memory limit)`
             );
@@ -1099,7 +1099,7 @@ export function createComputePollen(config: PollenConfig = {}): ComputeParticleS
  * @returns ComputeParticleSystem instance
  */
 export function createComputeBerries(config: BerryConfig = {}): ComputeParticleSystem {
-    if (isAutomation()) {
+    if (isWorldReducedForAutomation()) {
         return new ComputeParticleSystem({
             type: 'berries',
             count: 1,
@@ -1157,7 +1157,7 @@ export function createComputeSparks(config: SparkConfig = {}): ComputeParticleSy
  * Tiny additive motes that drift on noise and twinkle to gem_canopy music bindings.
  */
 export function createComputeGemSparks(config: GemSparkConfig = {}): ComputeParticleSystem {
-    if (isAutomation()) {
+    if (isWorldReducedForAutomation()) {
         return new ComputeParticleSystem({
             type: 'gem_sparks',
             count: 1,

@@ -1,5 +1,5 @@
 import { getDeviceMemoryGB } from '../platform/capabilities.ts';
-import { isAutomation } from '../platform/run-mode.ts';
+import { isWorldReducedForAutomation } from '../platform/run-mode.ts';
 
 export { getDeviceMemoryGB };
 
@@ -89,7 +89,7 @@ export function shouldPreferLightWorldLoad(): boolean {
  *   machines do not lock up during Full-mode population.
  */
 export function getCIAdjustedCount(fullCount: number, ciMultiplier = 0.15, minCount = 5): number {
-    if (isAutomation()) {
+    if (isWorldReducedForAutomation()) {
         const adjusted = Math.max(minCount, Math.floor(fullCount * ciMultiplier));
         console.log(`[CI Adjusted] ${fullCount} → ${adjusted} (multiplier: ${ciMultiplier})`);
         return adjusted;

@@ -16,7 +16,8 @@ pull request against `main` and on every push to `main`.
 
 Contents: `build:wasm`, then all 32 node-only suites (WASM particle bounds,
 rigid-body/joint/soft-body physics, TS↔AS cross-tier parity, GPU chore
-scheduling, WebGPU capability probing, spawn tracking, entity snapshot
+scheduling, WebGPU capability probing, the measurements of the frame check
+(`test:frame-stats`), spawn tracking, entity snapshot
 round-trip and migration, player spawn, character controller and its
 native-assist ABI (skips without `build:emcc` output), world health,
 fauna behaviour, presence protocol, Sugar Caves and Sky Islands traversal,
@@ -47,13 +48,67 @@ included). It is deliberately cheap enough that nobody is tempted to skip it.
 Requires **no browser and no `vite build`**. That is the whole point of the
 split: the CI job installs pnpm dependencies and nothing else.
 
+## `Frame sanity` — does the game draw a correct picture? (`frame-sanity.yml`)
+
+Added 2026-12-29. Before it, no job looked at a frame: `isAutomation()` skipped
+drawing in every harness, so the night white-out fixed by #2245 passed the gate.
+
+Runs on pull requests to `main` that touch `src/**`, `assembly/**`,
+`index.html`, `vite.config.js`, `pnpm-lock.yaml` or the check itself. Four
+parallel jobs, WebGL2 and WebGPU × day and night, each with its own build and an
+8-minute hard timeout (the script stops a stuck page after 4 minutes). Not in
+`test:fast`: it needs a build and Chromium.
+
+`tests/frame-sanity.mjs` enters the Core world with `?renderInAutomation=1`,
+pins the random seed, camera, season, weather and time of day, copies
+`#glCanvas` at 256×144 inside `requestAnimationFrame` and measures the pixels.
+There are no stored images to go stale. The numbers are in the job summary; a
+failed job uploads its frames, the numbers as JSON and the page console.
+
+| check (`tests/support/frame-stats.mjs`)                   | catches                                                     |
+| --------------------------------------------------------- | ----------------------------------------------------------- |
+| near-white share, ahead and in the two other directions   | white-out (the #2245 bug, geometry with broken positions)   |
+| near-black share, by day                                  | black terrain, materials that fail to compile to a colour   |
+| ground brightness, by day                                 | a ground that lost its light or its colour but is not black |
+| sky band and ground band differ                           | a blank canvas, one object over the whole view              |
+| night / day brightness                                    | a day cycle that no longer reaches the lights or the sky    |
+| brightness step between consecutive frames                | flashing                                                    |
+| the requested backend is active, frames were really drawn | a silent WebGL2 fallback, a loop that no longer draws       |
+
+Proven red:
+
+- **Commit `4e60530`** (before #2245), WebGL2 night, with the render mode ported
+  onto it: exit 1 in 4 of 4 runs. Near-white share 1.000 (limit 0.08), night /
+  day brightness 1.30 (limit 0.7). The bug was WebGL2-only.
+- **Terrain colour set to black**, day, on both backends: exit 1, near-black
+  share 0.350 (limit 0.05), ground brightness 0.000 (limit 0.56).
+- `main` at the same time: 7 of 7 runs green over the four combinations, near-white
+  at most 0.005, night / day 0.37, ground brightness 0.651 in every day run.
+- Every check on its own, on synthetic frames: `npm run test:frame-stats`
+  (`tests/frame-stats.test.mjs`, no browser, in `test:fast`).
+
+What it cannot see: anything automation still leaves out (sun and local shadows,
+GI probes, AO, the environment map, GPU compute passes), frame rate, a driver bug
+(both backends run on SwiftShader), and anything outside the Core world at
+`graphics=low`.
+
+**Not a required check yet.** A red run is a real red run (no
+`continue-on-error`), it just does not block the merge. Make the four jobs
+required once 20 runs in a row had no false failure; since a path-filtered
+workflow that does not start would block other PRs, move the filter from `on:`
+into a first job at the same time. If a limit turns out wrong, change it in
+`LIMITS` with the measured numbers in the PR; do not add a retry.
+
 ## `npm run test:integration` — local and nightly only
 
 `test:fast` + `vite build` + `npm run test` + `npm run test:smoke:fast`.
 
 The last two both run `tests/smoke-runner.mjs`, which launches Playwright
-Chromium with WebGPU. **Do not wire this into a CI job** without also adding
-`npx playwright install --with-deps chromium` and the
+Chromium with WebGPU. A failure on either path exits 1: until 2026-12-29 the
+Explore run turned every failure into exit 0, which hid a bug in the runner
+itself (it asked Playwright to serialise the whole scene, and the page died with
+"Execution context was destroyed"). **Do not wire this into a CI job** without
+also adding `npx playwright install --with-deps chromium` and the
 `--enable-unsafe-webgpu` flag, and without proving the job goes green once
 before merging. That omission is exactly what turned `Node protocol tests` red
 on 2026-09-22 (commit `90bd6c1`).
@@ -116,8 +171,7 @@ PR whatever the flags. Method, first numbers and limits: `docs/PERF_BUDGETS.md`
 ("Per-frame allocation").
 
 **Not in any workflow and not in `test:fast`.** It needs a full build and
-Chromium with WebGPU, and no workflow has both today (see `test:integration`
-above). Run it before and after touching a frame system. Wiring it into CI is a
+Chromium with WebGPU, which only `frame-sanity.yml` has today. Run it before and after touching a frame system. Wiring it into CI is a
 follow-up, and the baseline then has to come from the runner class that gates,
 since a software WebGPU adapter allocates differently from hardware.
 
@@ -349,19 +403,16 @@ declares `node24`: `actions/checkout@v7`, `actions/setup-node@v7`,
 `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24` is no longer needed and was removed.
 `budget-check.yml` installing with both `pnpm install` and `npm ci` is
 intentional: `tools/build-optimizer` is not in `pnpm-workspace.yaml` and has
-its own `package-lock.json`. Not yet bumped: the disabled
-`visual-regression.yml` (`github-script@v7`), `release-stable.yml` and
-`emscripten-ci.yml`. `garden-dsp.yml` and `emscripten-verify.yml` use the
-PR-gate majors.
+its own `package-lock.json`. Not yet bumped: `release-stable.yml` and
+`emscripten-ci.yml`. `garden-dsp.yml`, `emscripten-verify.yml` and
+`frame-sanity.yml` use the PR-gate majors.
 
-## `Visual Regression Tests` — DISABLED 2026-09-23
+## `Visual Regression Tests` — deleted 2026-12-29
 
-Reduced to `workflow_dispatch` only. Full rationale and the three-point
-re-enable checklist are in the header comment of
-`.github/workflows/visual-regression.yml`. Short version: baselines are
-gitignored, so the push job failed 8+ consecutive times trying to `git add` an
-ignored path, and the PR job reported success while performing zero
-comparisons.
+Disabled on 2026-09-23 and never repaired: its baselines were gitignored, so the
+PR job reported success with zero comparisons. The workflow is gone, and
+`frame-sanity.yml` (above) took its place. The tool it called,
+`tools/visual-regression/`, stays for local screenshot comparisons.
 
 ---
 

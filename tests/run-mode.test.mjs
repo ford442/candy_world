@@ -29,7 +29,9 @@ import {
     __resetRunModeForTests,
     classifyRunMode,
     getRunMode,
+    isAutomationRenderMode,
     isLoopFreezeRequested,
+    isWorldReducedForAutomation,
 } from '../src/core/platform/run-mode.ts';
 import { ensureOutputColorSpace } from '../src/rendering/color-spaces.ts';
 import { resolveCanvasColorSpace } from '../src/rendering/gpu-context.ts';
@@ -131,6 +133,23 @@ assert.equal(classifyRunMode(signals('Mozilla/5.0 NotHeadlessChromeish/1.0')), '
     assert.equal(isLoopFreezeRequested(), false);
     globalThis.window = { location: { search: '?freezeLoop=1' } };
     assert.equal(isLoopFreezeRequested(), true);
+
+    // ?renderInAutomation=1 makes a harness draw the whole world, and is
+    // nothing at all for a player.
+    for (const [webdriver, search, draws, reduced] of [
+        [true, '', false, true],
+        [true, '?renderInAutomation=0', false, true],
+        [true, '?renderInAutomation=1', true, false],
+        [false, '', false, false],
+        [false, '?renderInAutomation=1', false, false],
+    ]) {
+        __resetRunModeForTests();
+        globalThis.window = { location: { search } };
+        setNavigator({ userAgent: PLAYER_UAS['Mac Chrome'], webdriver });
+        const who = `${webdriver ? 'harness' : 'player'} with "${search}"`;
+        assert.equal(isAutomationRenderMode(), draws, `${who}: render mode`);
+        assert.equal(isWorldReducedForAutomation(), reduced, `${who}: reduced world`);
+    }
 
     __resetRunModeForTests();
     if (!hadWindow) delete globalThis.window;

@@ -274,7 +274,11 @@ questions (#1972):
   `navigator.userAgent` outside `src/core/platform/`.
 - Call sites ask the specific question: per-frame `renderer.compute()` dispatches check
   `computeAvailable` (WebGPU backend and a player); the reduced harness profile (post-FX/GI/AO/local
-  shadows off, warmup skipped, particle stubs, `getCIAdjustedCount`) checks `isAutomation()`.
+  shadows off, warmup skipped) checks `isAutomation()`; skipping the draw, the particle stubs and
+  `getCIAdjustedCount` check `isWorldReducedForAutomation()`.
+- `?renderInAutomation=1` turns that last group off, so a harness gets drawn frames of the full
+  world, with the player held still. `tests/frame-sanity.mjs` uses it. It is read only when
+  `isAutomation()` is true, so the URL changes nothing for a player.
 - `initPlatformCapabilities()` runs in `initScene()` once the backend, adapter and granted features
   are known, and publishes `window.__platformCapabilities`. Before that, `getPlatformCapabilities()`
   returns an uncached provisional answer.

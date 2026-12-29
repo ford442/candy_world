@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { Renderer } from 'three/webgpu';
 import { getCIAdjustedCount } from '../core/config.ts';
-import { isAutomation } from '../core/platform/run-mode.ts';
+import { isWorldReducedForAutomation } from '../core/platform/run-mode.ts';
 import { createFireflies as createLegacyFireflies } from '../foliage/fireflies.ts';
 import { createNeonPollen as createLegacyPollen } from '../foliage/pollen.ts';
 import type { ParticleAudioData } from './compute-particles.ts';
@@ -17,7 +17,8 @@ import { ComputeParticleSystem, createComputeFireflies, createComputePollen, cre
 
 // ⚡ OPTIMIZATION: Test harnesses (getRunMode() === 'automation') aggressively scale down
 // particle counts to prevent WebGPU Device Lost errors from massive VRAM buffer allocations.
-export const PARTICLE_QUALITY: 'automation' | 'full' = isAutomation() ? 'automation' : 'full';
+export const PARTICLE_QUALITY: 'automation' | 'full' =
+    isWorldReducedForAutomation() ? 'automation' : 'full';
 
 console.log(`[ComputeIntegration] PARTICLE_QUALITY determined as: ${PARTICLE_QUALITY}`);
 

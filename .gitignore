@@ -117,3 +117,5 @@ supabase/.branches/
 .env.*.local
 supabase/functions/**/deno.lock
 smoke-artifacts/
+# `npm run budget:check` rewrites it; CI uploads it as an artifact
+tools/build-optimizer/stats/budget-report.json
