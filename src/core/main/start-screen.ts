@@ -128,7 +128,9 @@ export function setupStartScreen(ctx: MainContext): void {
                     instructions,
                     { skipAutoFocus: true }
                 );
-                const title = instructions.querySelector('#instructions-title') as HTMLElement | null;
+                const title = instructions.querySelector(
+                    '#instructions-title'
+                ) as HTMLElement | null;
                 if (title) {
                     title.focus({ preventScroll: true });
                 }
@@ -378,6 +380,8 @@ export function setupStartScreen(ctx: MainContext): void {
             initPresenceFromOptIn(scene, camera, renderer);
 
             await warmSpawnView(ctx);
+            // A held view skips drawing, so let go before asking for the frame below.
+            releaseView();
 
             loadingScreen.updateProgress(100, 'World generation complete!');
             // The canvas still shows a throttled frame: draw the finished world first.
@@ -391,14 +395,10 @@ export function setupStartScreen(ctx: MainContext): void {
             }
 
             announce('World generated. Welcome to Candy World.', 'assertive');
+        }).finally(() => {
+            releaseView();
+            renderGate.release();
         });
-
-        releaseView();
-
-        if (!worldGenResult.success) {
-            throw new Error(worldGenResult.error || 'World generation failed');
-        }
-        }).finally(() => renderGate.release());
 
         try {
             if (!worldGenResult.success) {
