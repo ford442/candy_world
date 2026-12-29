@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import type { UniformNode } from 'three/webgpu';
-import { color, uniform, uv, float, smoothstep } from 'three/tsl';
+import { uniform, uv, float, materialOpacity, smoothstep } from 'three/tsl';
 import { WebGPURenderer, MeshBasicNodeMaterial } from 'three/webgpu';
 import { createCrescendoFogNode, uFogNear, uFogFar } from '../foliage/sky.ts';
 import { ensureOutputColorSpace } from '../rendering/color-spaces.ts';
@@ -124,11 +124,11 @@ export interface SceneInitResult {
     fallbackReason: string | null;
     ambientLight: THREE.HemisphereLight;
     sunLight: THREE.DirectionalLight;
-    sunGlow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-    sunCorona: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    sunGlow: THREE.Mesh<THREE.PlaneGeometry, MeshBasicNodeMaterial>;
+    sunCorona: THREE.Mesh<THREE.PlaneGeometry, MeshBasicNodeMaterial>;
     lightShaftGroup: THREE.Group;
-    sunGlowMat: THREE.MeshBasicMaterial;
-    coronaMat: THREE.MeshBasicMaterial;
+    sunGlowMat: MeshBasicNodeMaterial;
+    coronaMat: MeshBasicNodeMaterial;
     uShaftOpacity: UniformNode<'float', number>;
 }
 
@@ -402,7 +402,7 @@ export async function initScene(): Promise<SceneInitResult> {
     const initialFog = getInitialFogDistances();
 
     // TSL-driven Crescendo Fog (WebGPURenderer — WGSL or GLSL node backend)
-    scene.fogNode = createCrescendoFogNode(color(PALETTE.day.fog));
+    scene.fogNode = createCrescendoFogNode();
     // Standard fog kept for all renderers — distances derived from camera constants
     scene.fog = new THREE.Fog(PALETTE.day.fog, initialFog.near, initialFog.far);
     uFogNear.value = initialFog.near;
@@ -505,33 +505,29 @@ export async function initScene(): Promise<SceneInitResult> {
     // can never gain it. No-op on `low` / CI / ?gi=off.
     if (initIrradianceProbes(scene, getGroundHeight)) attachProbeDebug(scene);
 
-    // Enhanced Sun Glow with dynamic corona effect
-    const sunGlowMat = new THREE.MeshBasicMaterial({
-        color: 0xffe599, // Warmer golden glow
-        transparent: true,
-        opacity: 0.25,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-    });
-    const sunGlow = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), sunGlowMat);
-    sunGlow.position.copy(sunLight.position.clone().normalize().multiplyScalar(400));
-    sunGlow.lookAt(0, 0, 0);
-    scene.add(sunGlow);
-
-    // Add additional corona layer for more dramatic effect
-    const coronaMat = new THREE.MeshBasicMaterial({
-        color: 0xfff4d6, // Soft cream white
-        transparent: true,
-        opacity: 0.15,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-    });
-    const sunCorona = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), coronaMat);
-    sunCorona.position.copy(sunLight.position.clone().normalize().multiplyScalar(390));
-    sunCorona.lookAt(0, 0, 0);
-    scene.add(sunCorona);
+    // Sun glow and corona: additive, soft-edged discs on the sky (never a hard sun
+    // disk). Unfogged: past the fog's end a fogged one is a square of fog colour.
+    const createSunDisc = (hex: number, size: number, distance: number) => {
+        const material = new MeshBasicNodeMaterial({
+            color: hex,
+            transparent: true,
+            opacity: 0, // The game loop sets it from the cycle.
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            fog: false,
+        });
+        const fromCentre = uv().sub(0.5).length().mul(2.0);
+        const falloff = float(1.0).sub(fromCentre).clamp(0.0, 1.0).pow(float(2.0));
+        material.opacityNode = materialOpacity.mul(falloff);
+        const disc = new THREE.Mesh(new THREE.PlaneGeometry(size, size), material);
+        disc.position.copy(sunLight.position.clone().normalize().multiplyScalar(distance));
+        disc.lookAt(0, 0, 0);
+        scene.add(disc);
+        return { disc, material };
+    };
+    const { disc: sunGlow, material: sunGlowMat } = createSunDisc(0xffe599, 80, 400);
+    const { disc: sunCorona, material: coronaMat } = createSunDisc(0xfff4d6, 150, 390);
 
     // Add light shafts/god rays for sunrise/sunset drama
     const lightShaftGroup = new THREE.Group();

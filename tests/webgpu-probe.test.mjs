@@ -688,10 +688,10 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     await probeWebGPU(makeCanvas());
     assert.equal(lastConfigure.colorSpace, 'srgb', 'SDR display → srgb swap chain');
     assert.equal(lastConfigure.format, 'bgra8unorm', 'swap chain uses the preferred format');
-    assert.equal(lastConfigure.alphaMode, 'premultiplied');
+    assert.equal(lastConfigure.alphaMode, 'opaque');
     assert.deepEqual(getWebGPUProbeReport().canvas, {
         format: 'bgra8unorm',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
         colorSpace: 'srgb',
         toneMapping: 'standard',
     });
@@ -733,7 +733,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     probe.context.configure({
         device: probe.device,
         format: 'bgra8unorm',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
     });
     assert.equal(lastConfigure.colorSpace, 'display-p3', "Three's own configure keeps the tag");
     applyCanvasColorSpace(probe, 'srgb');
@@ -910,12 +910,12 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     assert.equal(lastConfigure.format, 'rgba16float');
     assert.deepEqual(lastConfigure.toneMapping, { mode: 'extended' });
     assert.equal(lastConfigure.colorSpace, 'display-p3');
-    assert.equal(lastConfigure.alphaMode, 'premultiplied');
+    assert.equal(lastConfigure.alphaMode, 'opaque');
     assert.equal(extendedRangeConfigured(probe), true);
     const report = getWebGPUProbeReport();
     assert.deepEqual(report.canvas, {
         format: 'rgba16float',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
         colorSpace: 'display-p3',
         toneMapping: 'extended',
     });
@@ -932,7 +932,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     probe.context.configure({
         device: probe.device,
         format: 'rgba16float',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
     });
     assert.equal(
         lastConfigure.colorSpace,
@@ -945,7 +945,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     probe.context.configure({
         device: probe.device,
         format: 'rgba16float',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
         toneMapping: { mode: 'standard' },
     });
     assert.equal(lastConfigure.colorSpace, 'display-p3', "Three's configure keeps P3");
@@ -1152,7 +1152,7 @@ for (const setup of [
         );
 
         assert.equal(configureCalls, 1, `${label} configured once`);
-        assert.equal(lastConfigure.alphaMode, 'premultiplied', `${label} alphaMode`);
+        assert.equal(lastConfigure.alphaMode, 'opaque', `${label} alphaMode`);
         assert.equal(
             lastConfigure.format,
             'bgra8unorm',

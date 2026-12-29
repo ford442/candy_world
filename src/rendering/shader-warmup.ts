@@ -44,6 +44,12 @@ export interface RehearsedPipeline {
      * canvas. Absent when there is no post graph.
      */
     renderScene?: () => void;
+    /**
+     * A whole frame by the other path `render()` can switch to in play (FSR 1
+     * below full resolution), compiled with the first rehearsal so the switch
+     * does not hitch. Absent when there is only one path.
+     */
+    renderAlternate?: () => void;
     /** True while the game loop must not call `render()`. */
     paused?: boolean;
 }
@@ -416,8 +422,12 @@ export async function rehearseFrame(
     let next = collect();
     stats.alreadyCompiled = next.compiled;
 
-    if (record.sceneDepth === null && !stopped()) {
+    const firstRehearsal = record.sceneDepth === null;
+    const { renderAlternate } = pipeline;
+    if (firstRehearsal && !stopped()) {
         const { lights } = next;
+        // Before render(), which leaves its own nesting depth in `record`.
+        if (renderAlternate) await run(() => withOnly(camera, [], lights, renderAlternate));
         await run(() => withOnly(camera, [], lights, () => pipeline.render()));
     }
 
@@ -453,7 +463,9 @@ export async function rehearseFrame(
         settle(Promise.allSettled(pending), Math.max(0, settleBy - performance.now()));
     await pipelinesReady();
     if (options.wholeFrame && !stopped()) {
-        // Really drawn, now that its pipelines exist.
+        // Really drawn, now that its pipelines exist. The frame's own path is last:
+        // it is what stays on the canvas.
+        if (firstRehearsal && renderAlternate) await run(() => renderAlternate(), [], false);
         await run(() => pipeline.render(), [], false);
         await pipelinesReady();
         await settle(gpuIdle(renderer, GPU_IDLE_MS), GPU_IDLE_MS);

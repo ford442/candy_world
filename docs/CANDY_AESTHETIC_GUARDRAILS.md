@@ -89,6 +89,8 @@ butterscotch is an albedo change by nature, so the rule above is relaxed for it 
 
 - Pastels: `#FF69B4` (hot pink), `#87CEFA` (light sky blue), `#98FB98` (mint), `#FFD1DC` (blush).
   Canonical cycle palettes live in [`src/core/config/palette.ts`](../src/core/config/palette.ts) (`PALETTE`).
+  They drive the sky, fog and lights through `src/core/cycle-lighting.ts`; captures of the four times of
+  day are in [WebGPU](./day-cycle-webgpu-before-after.jpg) and [WebGL2](./day-cycle-webgl-before-after.jpg).
 - **Roughness:** `0.2–0.4` shiny candy, `~0.8` clay/matte ground and trunks.
 - **Clearcoat:** on for glossy shells (`Sugar` ≈ 0.7); opt-in for `Gummy`.
 - **Metalness:** ~0 except deliberate `OilSlick` accents.

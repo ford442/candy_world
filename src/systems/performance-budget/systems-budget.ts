@@ -86,8 +86,8 @@ export const SYSTEM_BUDGETS: Readonly<Record<SystemBudgetId, SystemBudget>> = {
         label: 'Post-FX stack',
         frameMs: 2.5,
         vramMb: 64,
-        // scene + bloom + DoF + GTAO + SMAA (4) + FSR 1 (2) on `high` with dynres.
-        caps: { passes: 10 },
+        // scene + bloom + DoF + GTAO + SMAA (4) + FSR 1 (3) on `high` below full scale.
+        caps: { passes: 11 },
         skipOnLow: true,
     },
     particles: {

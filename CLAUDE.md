@@ -80,6 +80,7 @@ Exports: `scene`, `camera`, `renderer`, `player`, `addCameraShake`
 #### `/src/core` — Core Systems
 
 - **`main.ts`**: Entry point, initialization pipeline, loading screen
+- **`cycle-lighting.ts`**: the one source of the day cycle's sky, fog and light values: `getCycleState()` blends `PALETTE`, this adds sun and moon height; rain and storm tints go on top
 - **`game-loop.ts`**: Animation loop, frame timing, delta calculations; runs the frame through the `SystemScheduler` (`scheduler/`), with systems declared in `game-loop-systems.ts`. Phases, the fixed step and how to register a system: `docs/ARCHITECTURE.md`
 - **`hud.ts`**: Heads-up display, day/night toggle, theme updates
 - **`config.ts`**: Global configuration (colors, physics bounds, grid settings)
@@ -302,6 +303,11 @@ npm run budget:check  # Verify chunk size constraints
 - `npm run test:shared-worlds`: validator, `validate-world` handler, remote store, offline sync/merge
 - `npm run test:supabase-rls`: migration + advisor-style lints + every RLS policy on a plain Postgres (`PGHOST`… ; skipped without one)
 - `npm run check:net-chunk` (after `vite build`): single-player boot never reaches the `net` chunk or supabase-js
+
+### Day cycle and post-FX tests
+
+- `npm run test:cycle-lighting`: steps all 960 s of the day cycle, with rain and storm; every light and opacity inside `CYCLE_LIGHT_RANGES`, no jump between steps
+- `npm run test:postfx-upscale`: FSR 1 runs after tone mapping, and only below full resolution
 
 ### Shader warmup test
 
