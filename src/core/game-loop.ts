@@ -134,6 +134,5 @@ export function animate() {
     const frameEnd = performance.now();
     frameHitches.endFrame(frameEnd);
     governorEndFrame(frameEnd);
-      if (firstFrame) setShaderCompilePhase('play');
-
+    if (firstFrame) setShaderCompilePhase('play');
 }
