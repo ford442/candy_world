@@ -18,8 +18,6 @@
     "animate:particles",
     "animate:instanced-batchers",
     "animate:firefly-visibility",
-    "animate:impacts",
-    "animate:dandelion-seeds",
     "animate:hero-animation",
     "audio:generative-audio-context",
     "audio:living-score",

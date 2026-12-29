@@ -114,8 +114,13 @@ export function initDeferredVisuals(): Promise<void> {
     if (deferredCaps.aurora && !aurora) {
         aurora = createAurora();
         sceneRef.add(aurora);
-        harmonyOrbSystem.addToScene(sceneRef); // Add Harmony Orbs
-        log.info('Deferred', 'Aurora & Systems initialized');
+        log.info('Deferred', 'Aurora initialized');
+    }
+
+    // On every tier, unlike the aurora curtain: orbs are a collectible, and
+    // WebGL2 always runs the low tier, which has no aurora.
+    if (!harmonyOrbSystem.mesh.parent) {
+        harmonyOrbSystem.addToScene(sceneRef);
     }
 
     // WebGPU HDR post uses rgba16float. Camera overlays that call

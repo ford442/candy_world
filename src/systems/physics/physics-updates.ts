@@ -173,19 +173,7 @@ export function checkHarmonyOrbs() {
         const dz = orb.position.z - playerPos.z;
         const distSq = dx * dx + dy * dy + dz * dz;
         if (distSq < radiusSq) {
-            orb.active = false;
-
-            // Zero-scale + translate-far-below hides the instance without an
-            // Object3D dummy or a Matrix4.compose() allocation (#1694): a
-            // zero-scale transform collapses rotation, so only the
-            // translation and homogeneous row need writing.
-            const matrixArray = harmonyOrbSystem.mesh.instanceMatrix.array as Float32Array;
-            const offset = i * 16;
-            matrixArray.fill(0, offset, offset + 16);
-            matrixArray[offset + 13] = -9999;
-            matrixArray[offset + 15] = 1;
-
-            harmonyOrbSystem.mesh.instanceMatrix.needsUpdate = true;
+            harmonyOrbSystem.removeOrb(i);
             spawnImpact(orb.position, 'berry', 0x9933ff);
             unlockSystem.harvest('harmony_orb', 1, 'Harmony Orb');
             if (uChromaticIntensity) {

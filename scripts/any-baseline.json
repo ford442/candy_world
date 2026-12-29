@@ -1,5 +1,5 @@
 {
-    "total": 507,
+    "total": 470,
     "updatedAt": "2026-12-29",
     "directories": {
         "src/audio": 3,
@@ -9,7 +9,7 @@
         "src/core/main": 21,
         "src/core/startup": 2,
         "src/debug": 13,
-        "src/foliage": 162,
+        "src/foliage": 125,
         "src/foliage/material-core": 9,
         "src/foliage/mushroom-batcher": 7,
         "src/foliage/tree-batcher": 3,

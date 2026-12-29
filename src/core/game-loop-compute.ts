@@ -1,4 +1,3 @@
-import { harmonyOrbSystem } from '../foliage/aurora.ts';
 import { windComputeSystem } from '../foliage/wind-compute.ts';
 import { computeFoliageObjects } from '../world/state.ts';
 import { rendererRef } from './game-loop-core.ts';
@@ -10,10 +9,6 @@ export function updateComputePhase() {
             const windComputeNode = windComputeSystem.getComputeNode();
             if (windComputeNode) {
                 if (getPlatformCapabilities().computeAvailable) { rendererRef.compute(windComputeNode); }
-            }
-
-            if (harmonyOrbSystem.computeNode) {
-                if (getPlatformCapabilities().computeAvailable) { rendererRef.compute(harmonyOrbSystem.computeNode); }
             }
 
             // ⚡ OPTIMIZATION: Bypassed checking the massive animatedFoliage array.

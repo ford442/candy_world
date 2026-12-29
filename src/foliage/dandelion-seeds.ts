@@ -5,70 +5,53 @@ import {
     float,
     sin,
     cos,
-    positionLocal,
+    positionGeometry,
     normalLocal,
     exp,
     rotate,
-    normalize,
-    vec4,
     vec3,
     smoothstep,
     step,
-    mix,
-    color,
-    storage,
-    instanceIndex,
-    uniform,
-    Fn,
-    If,
 } from 'three/tsl';
-import { MeshStandardNodeMaterial, StorageInstancedBufferAttribute } from 'three/webgpu';
-import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
     uTime,
-    uAudioHigh,
-    uWindSpeed,
     uWindDirection,
     uWindStrength,
     createSugarSparkle,
 } from './material-core.ts';
 import { seasonSpawnCpu } from './material-core/season-nodes.ts';
 import { createJuicyRimLight, asNode, type FloatNode } from './material-core.ts';
+import { SpawnRing } from './spawn-ring.ts';
 
-const MAX_SEEDS = 500; // Reduced from 2000 for WebGPU uniform buffer limits
-const MAX_SPAWNS_PER_FRAME = 200; // Allow multiple explosions in a single frame
+const MAX_SEEDS = 500;
 
-let _seedMesh: THREE.InstancedMesh | null = null;
-let _head = 0;
-
-export interface DandelionSeedUserData {
-    isDandelionSeedSystem: boolean;
-    computeNode: any;
-    uSpawnCount: any;
-    uSpawnIndex: any;
-    stagingSpawnArray: Float32Array;
-    stagingVelArray: Float32Array;
-    stagingMiscArray: Float32Array;
-    stagingSpawnBuffer: StorageInstancedBufferAttribute;
-    stagingVelBuffer: StorageInstancedBufferAttribute;
-    stagingMiscBuffer: StorageInstancedBufferAttribute;
-    maxSpawnsPerFrame: number;
+interface DandelionSeedSystem {
+    mesh: THREE.InstancedMesh;
+    ring: SpawnRing;
+    /** xyz: where it starts, w: `uTime` at birth. */
+    spawn: THREE.InstancedBufferAttribute;
+    /** xyz: launch velocity, w: seconds it lives. */
+    velocity: THREE.InstancedBufferAttribute;
+    /** Offsets sway and tumble. */
+    phase: THREE.InstancedBufferAttribute;
 }
+
+let _system: DandelionSeedSystem | null = null;
 
 // ⚡ OPTIMIZATION: Scratch variables
 const _scratchVec3 = new THREE.Vector3();
-
-// WGSL-compatible modulo: x - y * floor(x / y)
-const modUint = (x: any, y: any) => {
-    return x.remainder(y);
-};
 
 // Colors
 const COLOR_STALK = new THREE.Color(0xffffff); // White
 const COLOR_TIP = new THREE.Color(0xffd700); // Gold
 
+/**
+ * Seeds blown off cymbal dandelions. {@link spawnDandelionExplosion} writes a
+ * seed's spawn data once and the vertex stage floats it from `uTime`.
+ */
 export function createDandelionSeedSystem(): THREE.InstancedMesh {
-    if (_seedMesh) return _seedMesh;
+    if (_system) return _system.mesh;
 
     // --- 1. Geometry Construction (Stalk + Tip) ---
     // Reusing logic from DandelionBatcher to match visuals
@@ -104,22 +87,20 @@ export function createDandelionSeedSystem(): THREE.InstancedMesh {
     const geometry = mergeGeometries([stalkGeo, tipGeo]);
     geometry.computeBoundingSphere();
 
-    // Custom Attributes for TSL via Storage Instanced Buffers
-    const spawnArray = new Float32Array(MAX_SEEDS * 4);
-    const velArray = new Float32Array(MAX_SEEDS * 4);
-    const miscArray = new Float32Array(MAX_SEEDS * 4);
-
-    // Initialize to dead
+    const instanced = (name: string, itemSize: number) => {
+        const data = new Float32Array(MAX_SEEDS * itemSize);
+        const buffer = new THREE.InstancedBufferAttribute(data, itemSize);
+        buffer.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute(name, buffer);
+        return buffer;
+    };
+    const spawn = instanced('aSpawn', 4);
+    const velocity = instanced('aVelocity', 4);
+    const phase = instanced('aPhase', 1);
     for (let i = 0; i < MAX_SEEDS; i++) {
-        spawnArray[i * 4 + 3] = -1000.0;
-        miscArray[i * 4 + 0] = Math.random() - 0.5;
-        miscArray[i * 4 + 1] = Math.random() - 0.5;
-        miscArray[i * 4 + 2] = Math.random() - 0.5;
+        spawn.setW(i, -1000); // Long dead
+        velocity.setW(i, 1);
     }
-
-    const spawnBuffer = new StorageInstancedBufferAttribute(spawnArray, 4);
-    const velBuffer = new StorageInstancedBufferAttribute(velArray, 4);
-    const miscBuffer = new StorageInstancedBufferAttribute(miscArray, 4);
 
     // --- 2. TSL Material ---
 
@@ -131,19 +112,14 @@ export function createDandelionSeedSystem(): THREE.InstancedMesh {
         depthWrite: false,
     });
 
-    // Attributes mapped to storage buffers
-    const aSpawn = storage(spawnBuffer, 'vec4', spawnBuffer.count);
-    const aVelocity = storage(velBuffer, 'vec4', velBuffer.count);
-    const aMisc = storage(miscBuffer, 'vec4', miscBuffer.count);
+    const aSpawn = attribute('aSpawn', 'vec4');
+    const aVelocity = attribute('aVelocity', 'vec4');
 
-    const spawnPos = aSpawn.element(instanceIndex).xyz;
-    const birthTime = aSpawn.element(instanceIndex).w;
-
-    const velocity = aVelocity.element(instanceIndex).xyz;
-    const lifeSpan = aVelocity.element(instanceIndex).w;
-
-    const rotAxis = aMisc.element(instanceIndex).xyz;
-    const randomPhase = aMisc.element(instanceIndex).w;
+    const spawnPos = aSpawn.xyz;
+    const birthTime = aSpawn.w;
+    const launch = aVelocity.xyz;
+    const lifeSpan = aVelocity.w;
+    const randomPhase = attribute('aPhase', 'float');
 
     // Time & Age
     const age = uTime.sub(birthTime);
@@ -153,7 +129,7 @@ export function createDandelionSeedSystem(): THREE.InstancedMesh {
     // Physics: Floating
     // 1. Initial burst with drag
     const drag = float(1.5);
-    const burstDist = velocity.mul(float(1.0).sub(exp(age.mul(drag).negate()))).div(drag);
+    const burstDist = launch.mul(float(1.0).sub(exp(age.mul(drag).negate()))).div(drag);
 
     // 2. Wind Drift (starts affecting after initial burst slows down).
     // Like pollen.ts, this advects detached particles rather than bending
@@ -182,7 +158,7 @@ export function createDandelionSeedSystem(): THREE.InstancedMesh {
     const tumbleSpeed = float(2.0);
     const tumbleAngle = age.mul(tumbleSpeed).add(randomPhase);
     // One angle on all three axes (three's rotate() swizzled a float rotation).
-    const rotatedLocal = rotate(positionLocal, vec3(tumbleAngle));
+    const rotatedLocal = rotate(positionGeometry, vec3(tumbleAngle));
 
     // Apply Position
     mat.positionNode = particleWorldPos.add(rotatedLocal);
@@ -212,99 +188,30 @@ export function createDandelionSeedSystem(): THREE.InstancedMesh {
 
     // --- 3. Mesh Setup ---
 
-    _seedMesh = new THREE.InstancedMesh(geometry, mat, MAX_SEEDS);
-    _seedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    _seedMesh.count = MAX_SEEDS;
-    _seedMesh.frustumCulled = false;
-    _seedMesh.castShadow = false;
-    _seedMesh.receiveShadow = false;
+    const mesh = new THREE.InstancedMesh(geometry, mat, MAX_SEEDS);
+    mesh.frustumCulled = false; // Seeds are placed by the shader
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.userData.isDandelionSeedSystem = true;
 
-    // COMPUTE SHADER LOGIC
-    const stagingSpawnArray = new Float32Array(MAX_SPAWNS_PER_FRAME * 4);
-    const stagingVelArray = new Float32Array(MAX_SPAWNS_PER_FRAME * 4);
-    const stagingMiscArray = new Float32Array(MAX_SPAWNS_PER_FRAME * 4);
-
-    const stagingSpawnBuffer = new StorageInstancedBufferAttribute(stagingSpawnArray, 4);
-    const stagingVelBuffer = new StorageInstancedBufferAttribute(stagingVelArray, 4);
-    const stagingMiscBuffer = new StorageInstancedBufferAttribute(stagingMiscArray, 4);
-
-    const uSpawnCount = uniform(0, 'uint');
-    const uSpawnIndex = uniform(0, 'uint');
-
-    const updateCompute: any = (Fn as any)(() => {
-        const stageIndex = instanceIndex;
-
-        const sSpawnNode = storage(spawnBuffer, 'vec4', spawnBuffer.count);
-        const sVelNode = storage(velBuffer, 'vec4', velBuffer.count);
-        const sMiscNode = storage(miscBuffer, 'vec4', miscBuffer.count);
-
-        const inSpawnNode = storage(stagingSpawnBuffer, 'vec4', stagingSpawnBuffer.count).element(
-            stageIndex
-        );
-        const inVelNode = storage(stagingVelBuffer, 'vec4', stagingVelBuffer.count).element(
-            stageIndex
-        );
-        const inMiscNode = storage(stagingMiscBuffer, 'vec4', stagingMiscBuffer.count).element(
-            stageIndex
-        );
-
-        const spawnCount = uSpawnCount;
-        const spawnIdx = uSpawnIndex;
-
-        If(stageIndex.lessThan(spawnCount), () => {
-            const targetIdx = modUint(spawnIdx.add(stageIndex), MAX_SEEDS);
-
-            // Write to main buffer
-            sSpawnNode.element(targetIdx).assign(inSpawnNode);
-            sVelNode.element(targetIdx).assign(inVelNode);
-            sMiscNode.element(targetIdx).assign(inMiscNode);
-        });
-    });
-
-    const computeNode = (updateCompute() as any).compute(MAX_SPAWNS_PER_FRAME);
-
-    const userData: DandelionSeedUserData = {
-        isDandelionSeedSystem: true,
-        computeNode,
-        uSpawnCount,
-        uSpawnIndex,
-        stagingSpawnArray,
-        stagingVelArray,
-        stagingMiscArray,
-        stagingSpawnBuffer,
-        stagingVelBuffer,
-        stagingMiscBuffer,
-        maxSpawnsPerFrame: MAX_SPAWNS_PER_FRAME,
-    };
-
-    _seedMesh.userData = userData;
-
-    return _seedMesh;
+    const ring = new SpawnRing(MAX_SEEDS, [spawn, velocity, phase]);
+    _system = { mesh, ring, spawn, velocity, phase };
+    return mesh;
 }
 
-let _currentStageOffset = 0;
-let _spawnHeadStart = -1;
-
 export function spawnDandelionExplosion(center: THREE.Vector3, count: number = 24) {
-    if (!_seedMesh) return;
-
-    const ud = _seedMesh.userData as DandelionSeedUserData;
-    if (!ud.isDandelionSeedSystem) return;
-
-    if (_currentStageOffset === 0) {
-        _spawnHeadStart = _head;
-    }
+    if (!_system) return;
 
     // Fewer seeds per burst out of season (CONFIG.season.spawnScale.dandelionSeeds).
-    const seasonal = Math.round(count * seasonSpawnCpu.dandelionSeeds);
-    const limit = Math.min(seasonal, ud.maxSpawnsPerFrame - _currentStageOffset);
-    if (limit <= 0) return;
+    const seasonal = Math.min(Math.round(count * seasonSpawnCpu.dandelionSeeds), MAX_SEEDS);
+    if (seasonal <= 0) return;
 
-    const now =
-        (uTime as any).value !== undefined ? (uTime as any).value : performance.now() / 1000;
+    const { ring, spawn, velocity, phase } = _system;
+    const now = uTime.value as number;
+    const first = ring.claim(seasonal);
 
-    for (let i = 0; i < limit; i++) {
-        const offset = (_currentStageOffset + i) * 4;
+    for (let i = 0; i < seasonal; i++) {
+        const slot = (first + i) % ring.size;
 
         // Spread out start position slightly (radius of head)
         // Dandelion head radius approx 0.2
@@ -315,63 +222,14 @@ export function spawnDandelionExplosion(center: THREE.Vector3, count: number = 2
         const dx = r * Math.sin(phi) * Math.cos(theta);
         const dy = r * Math.sin(phi) * Math.sin(theta);
         const dz = r * Math.cos(phi);
-
-        ud.stagingSpawnArray[offset + 0] = center.x + dx;
-        ud.stagingSpawnArray[offset + 1] = center.y + dy;
-        ud.stagingSpawnArray[offset + 2] = center.z + dz;
-        ud.stagingSpawnArray[offset + 3] = now;
+        spawn.setXYZW(slot, center.x + dx, center.y + dy, center.z + dz, now);
 
         // Velocity: Explode outward from center
-        // Add some randomness
         const speed = 2.0 + Math.random() * 3.0;
+        _scratchVec3.set(dx, dy, dz).normalize().multiplyScalar(speed);
+        const life = 4.0 + Math.random() * 4.0; // 4-8s
+        velocity.setXYZW(slot, _scratchVec3.x, _scratchVec3.y, _scratchVec3.z, life);
 
-        // ⚡ OPTIMIZATION: Use scratch vector to avoid allocation in loop
-        _scratchVec3.set(dx, dy, dz).normalize();
-
-        ud.stagingVelArray[offset + 0] = _scratchVec3.x * speed;
-        ud.stagingVelArray[offset + 1] = _scratchVec3.y * speed;
-        ud.stagingVelArray[offset + 2] = _scratchVec3.z * speed;
-        ud.stagingVelArray[offset + 3] = 4.0 + Math.random() * 4.0; // Life span (4-8s)
-
-        // Misc: Rotation Axis & Phase
-        ud.stagingMiscArray[offset + 0] = Math.random() - 0.5;
-        ud.stagingMiscArray[offset + 1] = Math.random() - 0.5;
-        ud.stagingMiscArray[offset + 2] = Math.random() - 0.5;
-        ud.stagingMiscArray[offset + 3] = Math.random() * Math.PI * 2;
-    }
-
-    ud.stagingSpawnBuffer.needsUpdate = true;
-    ud.stagingVelBuffer.needsUpdate = true;
-    ud.stagingMiscBuffer.needsUpdate = true;
-
-    _currentStageOffset += limit;
-    _head = (_head + limit) % MAX_SEEDS;
-}
-
-/**
- * Call this every frame from the main render loop to process pending
- * dandelion seed spawns and run the compute shader.
- */
-export function updateDandelionSeeds(renderer: any) {
-    if (!_seedMesh) return;
-
-    const ud = _seedMesh.userData as DandelionSeedUserData;
-    if (!ud.isDandelionSeedSystem || !renderer || !renderer.compute) return;
-
-    if (_currentStageOffset > 0) {
-        ud.uSpawnCount.value = _currentStageOffset;
-        ud.uSpawnIndex.value = _spawnHeadStart;
-
-        if (getPlatformCapabilities().computeAvailable) {
-            renderer.compute(ud.computeNode);
-        }
-
-        _currentStageOffset = 0;
-    } else {
-        // If no spawns, still need to ensure spawnCount is 0 so the shader doesn't
-        // keep writing stale data
-        if (ud.uSpawnCount.value > 0) {
-            ud.uSpawnCount.value = 0;
-        }
+        phase.setX(slot, Math.random() * Math.PI * 2);
     }
 }
