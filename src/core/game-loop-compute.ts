@@ -8,7 +8,9 @@ export function updateComputePhase() {
         try {
             const windComputeNode = windComputeSystem.getComputeNode();
             if (windComputeNode) {
-                if (getPlatformCapabilities().computeAvailable) { rendererRef.compute(windComputeNode); }
+                if (getPlatformCapabilities().computeAvailable) {
+                    rendererRef.compute(windComputeNode);
+                }
             }
 
             // ⚡ OPTIMIZATION: Bypassed checking the massive animatedFoliage array.
@@ -16,7 +18,9 @@ export function updateComputePhase() {
             for (const obj of computeFoliageObjects) {
                 if (obj.userData.computeNode) {
                     if (obj.userData.type === 'waterfall' || obj.userData.isPollen) {
-                        if (getPlatformCapabilities().computeAvailable) { rendererRef.compute(obj.userData.computeNode); }
+                        if (getPlatformCapabilities().computeAvailable) {
+                            rendererRef.compute(obj.userData.computeNode);
+                        }
                     }
                 }
             }

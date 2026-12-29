@@ -49,12 +49,13 @@ import {
     vineSwings,
     setActiveVineSwing,
 } from '../../world/state.ts';
-import { optimizedDiscovery, discoverySystem, checkPlayerDiscovery } from '../discovery/discovery-optimized.ts';
-import { DISCOVERY_MAP } from '../discovery/discovery-map.ts';
 import {
-    getGroundHeight,
-    sampleGroundNormal,
-} from '../ground-system.ts';
+    optimizedDiscovery,
+    discoverySystem,
+    checkPlayerDiscovery,
+} from '../discovery/discovery-optimized.ts';
+import { DISCOVERY_MAP } from '../discovery/discovery-map.ts';
+import { getGroundHeight, sampleGroundNormal } from '../ground-system.ts';
 import { getUnifiedGroundHeightTyped } from './physics-math.ts';
 import { unlockSystem } from '../unlocks.ts';
 import type { VineSwing } from '../../foliage/vine-swing.ts';
@@ -479,7 +480,10 @@ export async function initCppPhysics(camera: THREE.Camera) {
     // Clouds carry `userData.tier` and trampolines `userData.capRadius/capHeight`,
     // which FoliageObject's userData does not declare.
     const validClouds = filterValidPhysicsObjects(foliageClouds, 'cloud') as Cloud[];
-    const validTrampolines = filterValidPhysicsObjects(foliageTrampolines, 'trampoline') as Trampoline[];
+    const validTrampolines = filterValidPhysicsObjects(
+        foliageTrampolines,
+        'trampoline'
+    ) as Trampoline[];
     // ⚡ OPTIMIZATION: Removed unused batchData allocation to prevent GC spikes.
     // C++ obstacles are intentionally unused because AssemblyScript owns collision.
 
@@ -505,13 +509,7 @@ export async function initCppPhysics(camera: THREE.Camera) {
         );
     } else {
         // No arpeggio ferns yet (Core mode): upload only structural collision objects.
-        uploadCollisionObjects(
-            validCaves,
-            validMushrooms,
-            validClouds,
-            validTrampolines,
-            []
-        );
+        uploadCollisionObjects(validCaves, validMushrooms, validClouds, validTrampolines, []);
     }
     console.log('[Physics] Engines Initialized (C++ & ASC).');
 }

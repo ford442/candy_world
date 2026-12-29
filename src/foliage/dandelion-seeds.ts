@@ -14,12 +14,7 @@ import {
     step,
 } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import {
-    uTime,
-    uWindDirection,
-    uWindStrength,
-    createSugarSparkle,
-} from './material-core.ts';
+import { uTime, uWindDirection, uWindStrength, createSugarSparkle } from './material-core.ts';
 import { seasonSpawnCpu } from './material-core/season-nodes.ts';
 import { createJuicyRimLight, asNode, type FloatNode } from './material-core.ts';
 import { SpawnRing } from './spawn-ring.ts';

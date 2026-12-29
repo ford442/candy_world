@@ -55,7 +55,7 @@ export function createSparkleTrail(): THREE.Points {
         size: 0.5,
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending
+        blending: THREE.AdditiveBlending,
     });
 
     const state = attribute('state', 'vec4');
@@ -110,10 +110,10 @@ export function createSparkleTrail(): THREE.Points {
 
     // Color: Cycle Gold -> Pink -> Cyan based on age
     // PALETTE: Tuned colors for maximum candy vibe
-    const colorGold = color(0xFFD700);
-    const colorPink = color(0xFF69B4);
-    const colorCyan = color(0x00FFFF);
-    const colorHot = color(0xFF00AA); // Magenta (Hot Pink) for high speed
+    const colorGold = color(0xffd700);
+    const colorPink = color(0xff69b4);
+    const colorCyan = color(0x00ffff);
+    const colorHot = color(0xff00aa); // Magenta (Hot Pink) for high speed
 
     // Mix 1: Gold -> Pink (First half)
     const mix1 = mix(colorGold, colorPink, smoothstep(0.0, 0.5, lifeProgress));

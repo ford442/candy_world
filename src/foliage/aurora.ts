@@ -1,7 +1,22 @@
 // src/foliage/aurora.ts
 
 import * as THREE from 'three';
-import { color, float, vec3, vec4, uv, mix, smoothstep, uniform, Fn, time, mx_noise_float, positionGeometry, dot, sin } from 'three/tsl';
+import {
+    color,
+    float,
+    vec3,
+    vec4,
+    uv,
+    mix,
+    smoothstep,
+    uniform,
+    Fn,
+    time,
+    mx_noise_float,
+    positionGeometry,
+    dot,
+    sin,
+} from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { getCIAdjustedCount } from '../core/config.ts';
 import { getBiomeUniforms, type BiomeId } from '../systems/biome-uniforms.ts';
@@ -17,7 +32,7 @@ import { instanceMatrixNode } from './material-core/instance-space.ts';
 
 // Global uniforms for Aurora control
 export const uAuroraIntensity = uniform(0.0); // 0.0 to 1.0
-export const uAuroraColor = uniform(color(0x00FF99)); // Base color (Greenish default)
+export const uAuroraColor = uniform(color(0x00ff99)); // Base color (Greenish default)
 export const uAuroraSpeed = uniform(0.2); // Speed of the wave movement
 
 export function createAurora(): THREE.Mesh {
@@ -38,7 +53,9 @@ export function createAurora(): THREE.Mesh {
         // Large slow wave
         const noise1 = mx_noise_float(vec3(vUv.x.mul(5.0), timeScaled.mul(0.5), float(0.0)));
         // Smaller fast ripple
-        const noise2 = mx_noise_float(vec3(vUv.x.mul(15.0).add(noise1), timeScaled.mul(1.5), float(0.0)));
+        const noise2 = mx_noise_float(
+            vec3(vUv.x.mul(15.0).add(noise1), timeScaled.mul(1.5), float(0.0))
+        );
 
         const distortedX = vUv.x.add(noise1.mul(0.2)).add(noise2.mul(0.1));
 
@@ -52,7 +69,9 @@ export function createAurora(): THREE.Mesh {
         const bassLift = uAudioLow.mul(0.2);
 
         // Treble adds "sparkle" or "shimmer" to the rays
-        const shimmer = uAudioHigh.mul(mx_noise_float(vec3(vUv.x.mul(100.0), time.mul(5.0), vUv.y)));
+        const shimmer = uAudioHigh.mul(
+            mx_noise_float(vec3(vUv.x.mul(100.0), time.mul(5.0), vUv.y))
+        );
 
         // 4. Vertical Fade (Soft top and bottom)
         const bottomFade = smoothstep(0.0, 0.3, vUv.y.add(bassLift));
@@ -61,7 +80,7 @@ export function createAurora(): THREE.Mesh {
 
         // 5. Spectral Color Shift
         // Base color mixed with a "Magic" color (Purple/Pink) based on height and Audio
-        const magicColor = color(0x9933FF);
+        const magicColor = color(0x9933ff);
         // More purple when bass hits or at top
         const colorMix = vUv.y.mul(0.5).add(uAudioLow.mul(0.4)).min(1.0);
 
@@ -90,7 +109,6 @@ export function createAurora(): THREE.Mesh {
 
     return mesh;
 }
-
 
 // --- HARMONY ORBS SYSTEM ---
 
@@ -127,7 +145,7 @@ class HarmonyOrbSystem {
                 life: 0,
                 position: new THREE.Vector3(0, -9999, 0),
                 velocity: new THREE.Vector3(),
-                scale: 0
+                scale: 0,
             });
         }
 
@@ -138,13 +156,13 @@ class HarmonyOrbSystem {
             roughness: 0.1,
             ior: 1.5,
             subsurfaceStrength: 1.0,
-            subsurfaceColor: 0x9933FF
+            subsurfaceColor: 0x9933ff,
         };
-        const material = CandyPresets.Gummy(0x9933FF, opts);
+        const material = CandyPresets.Gummy(0x9933ff, opts);
 
         // TSL Logic for Audio-Reactive Pulse and Glow
-        const baseColor = color(0x00FF99);
-        const magicColor = color(0x9933FF);
+        const baseColor = color(0x00ff99);
+        const magicColor = color(0x9933ff);
 
         // Mix colors based on audio high
         const orbColor = mix(baseColor, magicColor, uAudioHigh.add(float(0.5)).min(1.0));
@@ -212,7 +230,9 @@ class HarmonyOrbSystem {
         const s = active ? scale : 0;
         const te = this.mesh.instanceMatrix.array;
         const offset = index * 16;
-        te[offset] = s; te[offset + 5] = s; te[offset + 10] = s;
+        te[offset] = s;
+        te[offset + 5] = s;
+        te[offset + 10] = s;
         te[offset + 12] = position.x;
         te[offset + 13] = active ? position.y : -9999;
         te[offset + 14] = position.z;
@@ -223,8 +243,10 @@ class HarmonyOrbSystem {
         let harmonicTrigger = 0;
         let audioSway = 0;
         if (audioState && audioState.channelData) {
-            if (audioState.channelData[4] && audioState.channelData[4].trigger > 0.8) harmonicTrigger = 1;
-            if (audioState.channelData[5] && audioState.channelData[5].trigger > 0.8) harmonicTrigger = 1;
+            if (audioState.channelData[4] && audioState.channelData[4].trigger > 0.8)
+                harmonicTrigger = 1;
+            if (audioState.channelData[5] && audioState.channelData[5].trigger > 0.8)
+                harmonicTrigger = 1;
 
             audioSway = (audioState.channelData[0]?.trigger || 0) * 5.0;
         }
