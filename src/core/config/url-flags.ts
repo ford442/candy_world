@@ -52,6 +52,10 @@ import { isAutomation } from '../platform/run-mode.ts';
 //   ?seasonSpeed=N        — run the season calendar N× fast from page load
 //                           (docs/SEASONS.md)
 //
+//   ?renderInAutomation=1 — under a test harness only: draw the world, spawn all of
+//                           it and hold the player still (tests/frame-sanity.mjs).
+//                           Does nothing in a player's browser
+//
 //   ?preset=minimal       — safe mode: boot=core + safe + no_batchers, no_luminous,
 //                           no_musical, no_fauna, no_gpu_compute (expanded by the
 //                           inline script in index.html before modules load)

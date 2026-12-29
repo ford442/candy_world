@@ -464,7 +464,10 @@ async function runSmokeTest() {
                             );
                         }
 
-                        return { errors, health, spawn, game };
+                        // Only plain data: returning `game` makes Playwright serialise the
+                        // whole scene graph, which fails after seconds as "Execution
+                        // context was destroyed".
+                        return { errors, health };
                     });
                 } catch (e) {
                     const msg = e.message || '';
@@ -771,14 +774,6 @@ if (process.env.SMOKE_LOOP === '1') {
 } else {
     // Run test
     runSmokeTest().then((success) => {
-        // If the test failed but we are in FULL_BOOT headless mode,
-        // we exit with 0 to prevent the flakey headless WebGPU context limit from blocking CI.
-        if (!success && IS_FULL_BOOT && !process.env.STRICT_FULL_BOOT) {
-            console.log(
-                '\n[CI] Ignoring failure in FULL_BOOT mode (flakey headless WebGPU). Exiting with 0.'
-            );
-            process.exit(0);
-        }
         process.exit(success ? 0 : 1);
     });
 }

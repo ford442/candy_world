@@ -82,6 +82,28 @@ export function isLoopFreezeRequested(): boolean {
     }
 }
 
+/**
+ * `?renderInAutomation=1`: a harness page that draws the world, for
+ * `tests/frame-sanity.mjs`. Automation otherwise skips drawing and leaves most
+ * particles out. The player is held still, so frames taken seconds apart show
+ * the same view. Everything else stays as automation has it: no governor, no
+ * autosave, no reload after a lost device. Ignored outside automation, so the
+ * URL changes nothing for a player.
+ */
+export function isAutomationRenderMode(): boolean {
+    if (!isAutomation()) return false;
+    try {
+        return new URLSearchParams(window.location.search).get('renderInAutomation') === '1';
+    } catch {
+        return false;
+    }
+}
+
+/** Automation that draws nothing: spawn counts are cut and particles left out. */
+export function isWorldReducedForAutomation(): boolean {
+    return isAutomation() && !isAutomationRenderMode();
+}
+
 /** @internal tests */
 export function __resetRunModeForTests(): void {
     cached = null;

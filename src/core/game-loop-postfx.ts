@@ -28,11 +28,12 @@ import {
     _shadowSnap,
     postProcessingRef,
 } from './game-loop-core.ts';
-import { isAutomation } from './platform/run-mode.ts';
+import { isWorldReducedForAutomation } from './platform/run-mode.ts';
 
 const _godRaysEnabled = areGodRaysEnabled();
 const _dofEnabled = isDofEnabled();
 const _dofManual = _dofEnabled && isDofManual();
+const _drawsFrames = !isWorldReducedForAutomation();
 
 /**
  * Player-following sun shadow rig with light-view texel snapping.
@@ -261,7 +262,7 @@ export function updatePostFX(delta: number) {
 
 export function renderPostProcessing() {
     // Paused while the warmup compiles the view behind the loading screen.
-    if (!isAutomation() && postProcessingRef && !postProcessingRef.paused) {
+    if (_drawsFrames && postProcessingRef && !postProcessingRef.paused) {
         const t0 = performance.now();
         postProcessingRef.render();
         // CPU-side submit cost only — GPU pass time needs a real timestamp

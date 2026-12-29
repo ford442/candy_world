@@ -45,10 +45,13 @@ import { renderPostProcessing, updatePostFX } from './game-loop-postfx.ts';
 import { updateStreamingPhase } from './game-loop-streaming.ts';
 import { updateVisualsPhase } from './game-loop-visuals.ts';
 import { updateInputActions } from './input/actions/frame.ts';
+import { isAutomationRenderMode } from './platform/run-mode.ts';
 import { renderGate } from './render-gate.ts';
 import type { FrameContext, FrameSource, System, SystemScheduler } from './scheduler/index.ts';
 
 type VisualsState = ReturnType<typeof updateVisualsPhase>;
+
+const _viewPinned = isAutomationRenderMode();
 
 /** Written by `sky-weather-lighting`, read by the animate/audio systems after it. */
 let _visuals: VisualsState | null = null;
@@ -94,6 +97,9 @@ export const FRAME_SYSTEMS: readonly System[] = [
         id: 'player-physics',
         phase: 'fixed',
         maxConsecutiveErrors: Infinity,
+        // Off while a harness compares frames: gravity settling and the BPM wind
+        // both move the camera with no input.
+        enabled: () => !_viewPinned,
         update: (ctx) => stepPlayerPhysics(ctx.fixedDt, ctx.exploreActive, ctx.audio),
     },
 

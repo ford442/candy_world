@@ -314,6 +314,11 @@ npm run budget:check  # Verify chunk size constraints
 
 - `npm run test:warmup-live` (after `npm run build`, needs Chromium; not in `test:fast`): boots like a player's browser and fails when the first frame compiles more than 2 programs (`window.__shaderCompiles`). See `docs/WEBGPU_CONTEXT.md` ("Shader warmup")
 
+### Frame sanity (`npm run test:frame-sanity`)
+
+- Draws the Core world in headless Chromium (WebGL2 and WebGPU, day and night) and checks frame statistics: not white, not black, sky and ground differ, night darker than day, no flashing. Runs on PRs that touch `src/**` (`frame-sanity.yml`), not in `test:fast`. Needs `npm run build:ci` first; `-- webgl night` runs one combination. Frames land in `smoke-artifacts/frame-sanity/`
+- `npm run test:frame-stats` (in `test:fast`): each check goes red on a synthetic bad frame. Limits: `tests/support/frame-stats.mjs`. See `docs/CI_CONTRACT.md`
+
 ### WASM Physics Test (`npm run test:wasm`)
 
 - Verifies particle physics stays within world bounds
