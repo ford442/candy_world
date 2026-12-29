@@ -186,6 +186,14 @@ JS (`firstNativeModule`).
   `Cross-Origin-Embedder-Policy: require-corp`). Without them production
   silently runs the ST build. This is server configuration outside this repo.
 
+## Decision 6: physics stays hand-written, no Rapier (#2026 slice 3)
+
+Rapier 0.21.0 was measured against the current physics and **not adopted**, in whole or in part. Its
+rigid bodies and joints have no gameplay user, its character controller has the same step and slope
+limits as ours, and it adds about 4.2 MB of JavaScript against a 44 KB AS module. Decision 1 stands.
+Reopen it when a gameplay feature needs rotating rigid bodies or soft bodies. Numbers, method and the
+worker findings for slice 4: [`RAPIER_EVAL.md`](RAPIER_EVAL.md).
+
 ## Toolchain
 
 - **emsdk** is pinned in `.emsdk-version` (4.0.10), which CI, the release

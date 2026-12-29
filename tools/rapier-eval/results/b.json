@@ -1,0 +1,248 @@
+{
+  "suite": "b",
+  "environment": {
+    "node": "v24.24.0",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz x4",
+    "rapier": "0.21.0"
+  },
+  "rows": [
+    {
+      "config": "as-collide",
+      "set": "map",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.000194,
+        "p95": 0.000288,
+        "mean": 0.0002276893333333368,
+        "medians": [
+          0.000193,
+          0.000194,
+          0.000213
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 1,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "b0e407fcab4077a5"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-collide",
+      "set": "map",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.000995,
+        "p95": 0.002066,
+        "mean": 0.0013157745999999991,
+        "medians": [
+          0.000989,
+          0.000995,
+          0.001026
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 706,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "b0e407fcab4077a5"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as-mix",
+      "set": "map",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.01492,
+        "p95": 0.020659,
+        "mean": 0.01525251386666674,
+        "medians": [
+          0.014918,
+          0.01492,
+          0.014921
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 17,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "5704a56feb73d9e9"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-mix",
+      "set": "map",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.015116,
+        "p95": 0.023258,
+        "mean": 0.017268530199999955,
+        "medians": [
+          0.015081,
+          0.015116,
+          0.01521
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 10492,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "81801aa84ac3524f"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as-collide",
+      "set": "cap",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.001362,
+        "p95": 0.001832,
+        "mean": 0.001426751533333339,
+        "medians": [
+          0.001353,
+          0.001362,
+          0.001371
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 1,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "acfb1fd319823fb7"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-collide",
+      "set": "cap",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.002358,
+        "p95": 0.004734,
+        "mean": 0.002829294000000002,
+        "medians": [
+          0.001767,
+          0.002358,
+          0.00236
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 789,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "802081bb042275fb"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as-mix",
+      "set": "cap",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.016303,
+        "p95": 0.023235,
+        "mean": 0.016862393399999915,
+        "medians": [
+          0.016274,
+          0.016303,
+          0.016309
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 17,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "3e4a4c19dc39e78b"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-mix",
+      "set": "cap",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.021892,
+        "p95": 0.037215,
+        "mean": 0.023815368066666575,
+        "medians": [
+          0.021867,
+          0.021892,
+          0.022223
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 10611,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "97f5166fa766dc30"
+      },
+      "sameAcrossRuns": true
+    }
+  ],
+  "behaviour": {
+    "queryMixPerStep": {
+      "setGroundCacheTTL": 8.03,
+      "batchUnifiedGroundHeight": 1,
+      "batchedGroundPoints": 5,
+      "getUnifiedGroundHeight": 5.03,
+      "resolveGameCollisions": 1,
+      "gridFindNearby": 4,
+      "initDiscoverySystem": 0,
+      "checkDiscoverySpatial": 0.09
+    },
+    "heightfieldRayMisses": {
+      "256 cells": {
+        "onGridLine": "0 of 20000",
+        "anywhere": "1 of 20000"
+      },
+      "320 cells": {
+        "onGridLine": "5168 of 20000",
+        "anywhere": "1 of 20000"
+      }
+    },
+    "map": {
+      "colliders": 415,
+      "insideAsGrid": 120,
+      "buildMs": {
+        "as": 0.07,
+        "rapier": 2.19
+      },
+      "queries": 20000,
+      "asLandings": 4053,
+      "rapierLandings": 4052,
+      "disagreements": 1
+    },
+    "cap": {
+      "colliders": 4096,
+      "insideAsGrid": 4096,
+      "buildMs": {
+        "as": 0.21,
+        "rapier": 15.68
+      },
+      "queries": 20000,
+      "asLandings": 7022,
+      "rapierLandings": 7012,
+      "disagreements": 12
+    }
+  }
+}

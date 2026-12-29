@@ -1,0 +1,150 @@
+{
+  "budgets": {
+    "main": "300kb",
+    "app": "850kb",
+    "vendor": "1500kb",
+    "wasm": "600kb",
+    "total": "20mb"
+  },
+  "asWasm": {
+    "raw": 45511,
+    "gzip": 18024
+  },
+  "packages": {
+    "rapier3d": {
+      "wasm": {
+        "raw": 3082103,
+        "gzip": 1175669
+      },
+      "glue": {
+        "raw": 736536,
+        "gzip": 101906
+      }
+    },
+    "rapier3d-simd": {
+      "wasm": {
+        "raw": 3292228,
+        "gzip": 1151160
+      },
+      "glue": {
+        "raw": 736536,
+        "gzip": 101905
+      }
+    },
+    "rapier3d-deterministic": {
+      "wasm": {
+        "raw": 3105893,
+        "gzip": 1179524
+      },
+      "glue": {
+        "raw": 736536,
+        "gzip": 101905
+      }
+    },
+    "rapier3d-compat": {
+      "inlined": {
+        "raw": 4340292,
+        "gzip": 1644109
+      }
+    },
+    "rapier3d-simd-compat": {
+      "inlined": {
+        "raw": 4620460,
+        "gzip": 1642548
+      }
+    },
+    "rapier3d-deterministic-compat": {
+      "inlined": {
+        "raw": 4372012,
+        "gzip": 1650862
+      }
+    }
+  },
+  "vite": {
+    "rapier3d": {
+      "builds": false,
+      "error": "[vite:wasm-fallback] Could not load ./tools/rapier-eval/node_modules/.pnpm/@dimforge+rapier3d@0.21.0/node_modules/@dimforge/rapier3d/rapier_wasm3d_bg.wasm (imported by node_modules/.pnpm/@dimforge+rapier3d@0.21.0/node_modules/@dimforge/rapi"
+    },
+    "rapier3d-simd": {
+      "builds": false,
+      "error": "[vite:wasm-fallback] Could not load ./tools/rapier-eval/node_modules/.pnpm/@dimforge+rapier3d-simd@0.21.0/node_modules/@dimforge/rapier3d-simd/rapier_wasm3d_bg.wasm (imported by node_modules/.pnpm/@dimforge+rapier3d-simd@0.21.0/node_modules"
+    },
+    "rapier3d-deterministic": {
+      "builds": false,
+      "error": "[vite:wasm-fallback] Could not load ./tools/rapier-eval/node_modules/.pnpm/@dimforge+rapier3d-deterministic@0.21.0/node_modules/@dimforge/rapier3d-deterministic/rapier_wasm3d_bg.wasm (imported by node_modules/.pnpm/@dimforge+rapier3d-determ"
+    },
+    "rapier3d-compat": {
+      "builds": true,
+      "js": {
+        "raw": 4334529,
+        "gzip": 1643195
+      },
+      "wasm": {
+        "raw": 0,
+        "gzip": 20
+      }
+    },
+    "rapier3d-simd-compat": {
+      "builds": true,
+      "js": {
+        "raw": 4614697,
+        "gzip": 1641625
+      },
+      "wasm": {
+        "raw": 0,
+        "gzip": 20
+      }
+    },
+    "rapier3d-deterministic-compat": {
+      "builds": true,
+      "js": {
+        "raw": 4366249,
+        "gzip": 1649890
+      },
+      "wasm": {
+        "raw": 0,
+        "gzip": 20
+      }
+    }
+  },
+  "initMs": {
+    "game AS module": 2.9,
+    "rapier3d-compat": 71.6,
+    "rapier3d-simd-compat": 71,
+    "rapier3d-deterministic-compat": 68.6
+  },
+  "budgetImpact": [
+    {
+      "change": "compat, left to the node_modules chunk rule",
+      "bucket": "vendor",
+      "beforeBytes": 1126874,
+      "afterBytes": 5461403,
+      "budgetBytes": 1536000,
+      "pct": 355.6
+    },
+    {
+      "change": "compat, in its own lazy chunk",
+      "bucket": "total",
+      "beforeBytes": 15327122,
+      "afterBytes": 19661651,
+      "budgetBytes": 20971520,
+      "pct": 93.8
+    },
+    {
+      "change": "compat in app",
+      "bucket": "app",
+      "beforeBytes": 858876,
+      "afterBytes": 5193405,
+      "budgetBytes": 870400,
+      "pct": 596.7
+    },
+    {
+      "change": "plain package (.wasm file)",
+      "bucket": "wasm",
+      "beforeBytes": 45511,
+      "afterBytes": 3127614,
+      "budgetBytes": 614400,
+      "pct": 509.1
+    }
+  ]
+}
