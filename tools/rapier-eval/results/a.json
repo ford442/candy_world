@@ -1,0 +1,413 @@
+{
+  "suite": "a",
+  "environment": {
+    "node": "v24.24.0",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz x4",
+    "rapier": "0.21.0"
+  },
+  "rows": [
+    {
+      "config": "current-controller",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.015484,
+        "p95": 0.024951,
+        "mean": 0.01656561286666662,
+        "medians": [
+          0.015348,
+          0.015484,
+          0.026452
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 1042,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "3eaf13d999a5ff9c"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "current-full-step",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.016611,
+        "p95": 0.028292,
+        "mean": 0.018242298466666668,
+        "medians": [
+          0.016564,
+          0.016611,
+          0.016628
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 1824,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "02a58a9f20360703"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "steps": 3000,
+      "variant": "compat",
+      "time": {
+        "n": 15000,
+        "median": 0.055999,
+        "p95": 0.146537,
+        "mean": 0.05665618866666678,
+        "medians": [
+          0.055907,
+          0.055999,
+          0.070333
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 1585,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "a3acc6e30d432ce5"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "steps": 3000,
+      "variant": "simd",
+      "time": {
+        "n": 15000,
+        "median": 0.061198,
+        "p95": 0.157087,
+        "mean": 0.061142536399999795,
+        "medians": [
+          0.060982,
+          0.061198,
+          0.061493
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 1585,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "a3acc6e30d432ce5"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "steps": 3000,
+      "variant": "deterministic",
+      "time": {
+        "n": 15000,
+        "median": 0.070506,
+        "p95": 0.181485,
+        "mean": 0.07019371593333318,
+        "medians": [
+          0.070431,
+          0.070506,
+          0.071982
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 1585,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "a3acc6e30d432ce5"
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-step",
+      "steps": 3000,
+      "time": {
+        "n": 15000,
+        "median": 0.06156,
+        "p95": 0.154914,
+        "mean": 0.06279422746666621,
+        "medians": [
+          0.06118,
+          0.06156,
+          0.062138
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 4465,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "a3acc6e30d432ce5"
+      },
+      "sameAcrossRuns": true
+    }
+  ],
+  "behaviour": {
+    "walk": {
+      "steps": 3600,
+      "maxTerrainErrorM": 0.001,
+      "missedTerrainRays": "0 of 2000",
+      "groundedPctCurrent": 37.47,
+      "groundedPctRapier": 47.69,
+      "firstStepOver05m": 11,
+      "maxHorizontalGapM": 8.19
+    },
+    "steps": {
+      "0.2 m": {
+        "current": {
+          "climbed": true,
+          "endX": 6.78,
+          "feet": 0.23
+        },
+        "rapier": {
+          "climbed": true,
+          "endX": 6.55,
+          "feet": 0.25
+        },
+        "controllerAlone": {
+          "climbed": true
+        }
+      },
+      "0.3 m": {
+        "current": {
+          "climbed": true,
+          "endX": 6.77,
+          "feet": 0.33
+        },
+        "rapier": {
+          "climbed": true,
+          "endX": 6.33,
+          "feet": 0.35
+        },
+        "controllerAlone": {
+          "climbed": true
+        }
+      },
+      "0.34 m": {
+        "current": {
+          "climbed": true,
+          "endX": 6.77,
+          "feet": 0.37
+        },
+        "rapier": {
+          "climbed": true,
+          "endX": 6.26,
+          "feet": 0.39
+        },
+        "controllerAlone": {
+          "climbed": true
+        }
+      },
+      "0.4 m": {
+        "current": {
+          "climbed": true,
+          "endX": 6.77,
+          "feet": 0.43
+        },
+        "rapier": {
+          "climbed": true,
+          "endX": 6.47,
+          "feet": 0.45
+        },
+        "controllerAlone": {
+          "climbed": true
+        }
+      },
+      "0.5 m": {
+        "current": {
+          "climbed": true,
+          "endX": 6.77,
+          "feet": 0.53
+        },
+        "rapier": {
+          "climbed": false,
+          "endX": -0.45,
+          "feet": 0.05
+        },
+        "controllerAlone": {
+          "climbed": false
+        }
+      },
+      "1 m": {
+        "current": {
+          "climbed": true,
+          "endX": 6.77,
+          "feet": 1.03
+        },
+        "rapier": {
+          "climbed": false,
+          "endX": -0.45,
+          "feet": 0.05
+        },
+        "controllerAlone": {
+          "climbed": false
+        }
+      },
+      "2 m": {
+        "current": {
+          "climbed": true,
+          "endX": 6.77,
+          "feet": 2.03
+        },
+        "rapier": {
+          "climbed": false,
+          "endX": -0.45,
+          "feet": 0.05
+        },
+        "controllerAlone": {
+          "climbed": false
+        }
+      }
+    },
+    "ledgeDrop3m": {
+      "5 m/s": {
+        "current": {
+          "leftAtX": 0.25,
+          "landedAtX": 2.33,
+          "airSteps": 25
+        },
+        "rapier": {
+          "leftAtX": 0.5,
+          "landedAtX": 3,
+          "airSteps": 30
+        }
+      },
+      "14 m/s": {
+        "current": {
+          "leftAtX": 1.2,
+          "landedAtX": 7.24,
+          "airSteps": 26
+        },
+        "rapier": {
+          "leftAtX": 1.21,
+          "landedAtX": 7.69,
+          "airSteps": 28
+        }
+      },
+      "22.5 m/s": {
+        "current": {
+          "leftAtX": 1.84,
+          "landedAtX": 11.47,
+          "airSteps": 26
+        },
+        "rapier": {
+          "leftAtX": 0.78,
+          "landedAtX": 11.94,
+          "airSteps": 30
+        }
+      }
+    },
+    "walkUnderDeck6m": {
+      "current": {
+        "highestFeet": 6.03,
+        "endX": 10.27
+      },
+      "rapier": {
+        "highestFeet": 0.06,
+        "endX": 10.07
+      }
+    },
+    "ramps": {
+      "20° at 14 m/s": {
+        "rise": 2.18,
+        "current": 2.22,
+        "controllerAlone": 2.23,
+        "rapier": 2.24
+      },
+      "20° at 22.5 m/s": {
+        "rise": 2.18,
+        "current": 2.22,
+        "controllerAlone": 2.23,
+        "rapier": 2.32
+      },
+      "30° at 14 m/s": {
+        "rise": 3.46,
+        "current": 3.5,
+        "controllerAlone": 3.51,
+        "rapier": 3.55
+      },
+      "30° at 22.5 m/s": {
+        "rise": 3.46,
+        "current": 3.5,
+        "controllerAlone": 3.51,
+        "rapier": 3.61
+      },
+      "40° at 14 m/s": {
+        "rise": 5.03,
+        "current": 5.07,
+        "controllerAlone": 5.08,
+        "rapier": 5.1
+      },
+      "40° at 22.5 m/s": {
+        "rise": 5.03,
+        "current": 5.07,
+        "controllerAlone": 5.08,
+        "rapier": 5.17
+      },
+      "44° at 14 m/s": {
+        "rise": 5.79,
+        "current": 5.83,
+        "controllerAlone": 5.84,
+        "rapier": 5.85
+      },
+      "44° at 22.5 m/s": {
+        "rise": 5.79,
+        "current": 5.83,
+        "controllerAlone": 5.84,
+        "rapier": 5.93
+      },
+      "46° at 14 m/s": {
+        "rise": 6.21,
+        "current": 6.25,
+        "controllerAlone": 0.05,
+        "rapier": 0.06
+      },
+      "46° at 22.5 m/s": {
+        "rise": 6.21,
+        "current": 6.25,
+        "controllerAlone": 0.05,
+        "rapier": 0.06
+      },
+      "50° at 14 m/s": {
+        "rise": 7.15,
+        "current": 7.19,
+        "controllerAlone": 0.05,
+        "rapier": 0.06
+      },
+      "50° at 22.5 m/s": {
+        "rise": 7.15,
+        "current": 7.19,
+        "controllerAlone": 0.05,
+        "rapier": 0.06
+      },
+      "60° at 14 m/s": {
+        "rise": 10.39,
+        "current": 10.43,
+        "controllerAlone": 0.05,
+        "rapier": 0.06
+      },
+      "60° at 22.5 m/s": {
+        "rise": 10.39,
+        "current": 10.43,
+        "controllerAlone": 0.05,
+        "rapier": 0.06
+      }
+    },
+    "flatJump": {
+      "current": {
+        "apexM": 1.58,
+        "airSteps": 48
+      },
+      "rapier": {
+        "apexM": 1.58,
+        "airSteps": 47
+      }
+    }
+  }
+}

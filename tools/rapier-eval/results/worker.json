@@ -1,0 +1,49 @@
+{
+  "node": {
+    "rapier": {
+      "stateBytes": 5612,
+      "inThread": {
+        "n": 600,
+        "median": 0.076645,
+        "p95": 0.117301,
+        "mean": 0.08795026333333332
+      },
+      "roundTrip": {
+        "n": 600,
+        "median": 0.211548,
+        "p95": 0.489441,
+        "mean": 0.25494630166666693
+      },
+      "workerStateMatchesInThread": true
+    },
+    "as": {
+      "stateBytes": 4096,
+      "inThread": {
+        "n": 600,
+        "median": 0.052747,
+        "p95": 0.0826,
+        "mean": 0.05477754500000003
+      },
+      "roundTrip": {
+        "n": 600,
+        "median": 0.075278,
+        "p95": 0.110034,
+        "mean": 0.07910736000000008
+      },
+      "workerStateMatchesInThread": true
+    }
+  },
+  "browser": {
+    "crossOriginIsolated": true,
+    "rapier": {
+      "median": 0.23499999986961484,
+      "p95": 0.8149999999441206
+    },
+    "as": {
+      "median": 0.0849999999627471,
+      "p95": 0.1299999998882413
+    },
+    "browser": "Chromium 159.0.8154.112",
+    "errors": []
+  }
+}

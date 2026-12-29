@@ -1,0 +1,29 @@
+{
+    "name": "candy-rapier-eval",
+    "private": true,
+    "type": "module",
+    "description": "Issue #2026 slice 3: measure Rapier against the hand-written physics. Not part of the app or the pnpm workspace.",
+    "engines": {
+        "node": ">=24"
+    },
+    "scripts": {
+        "eval": "node run.mjs",
+        "eval:a": "node run.mjs a",
+        "eval:b": "node run.mjs b",
+        "eval:c": "node run.mjs c",
+        "eval:d": "node run.mjs d",
+        "eval:sizes": "node run.mjs sizes",
+        "eval:worker": "node run.mjs worker"
+    },
+    "dependencies": {
+        "@dimforge/rapier3d": "0.21.0",
+        "@dimforge/rapier3d-compat": "0.21.0",
+        "@dimforge/rapier3d-deterministic": "0.21.0",
+        "@dimforge/rapier3d-deterministic-compat": "0.21.0",
+        "@dimforge/rapier3d-simd": "0.21.0",
+        "@dimforge/rapier3d-simd-compat": "0.21.0"
+    },
+    "devDependencies": {
+        "vite": "5.4.21"
+    }
+}

@@ -1,0 +1,678 @@
+{
+  "suite": "c",
+  "environment": {
+    "node": "v24.24.0",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz x4",
+    "rapier": "0.21.0"
+  },
+  "rows": [
+    {
+      "config": "as",
+      "bodies": 64,
+      "steps": 180,
+      "time": {
+        "n": 900,
+        "median": 0.12479,
+        "p95": 0.201787,
+        "mean": 0.12814301777777778,
+        "medians": [
+          0.123906,
+          0.12479,
+          0.130465
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 60,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "7773ccbb1d2dfead",
+        "bodies": 64,
+        "asleep": 4,
+        "topM": 1.82,
+        "spreadM": 6.29,
+        "sunk": 0
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 64,
+      "steps": 180,
+      "variant": "compat",
+      "time": {
+        "n": 900,
+        "median": 0.28118,
+        "p95": 0.503906,
+        "mean": 0.2962746688888889,
+        "medians": [
+          0.268439,
+          0.28118,
+          0.387678
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 47849,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "ac88ef90f66829f7",
+        "bodies": 64,
+        "asleep": 3,
+        "topM": 1.41,
+        "spreadM": 10.12,
+        "sunk": 0,
+        "snapshotBytes": 134564
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 64,
+      "steps": 180,
+      "variant": "simd",
+      "time": {
+        "n": 900,
+        "median": 0.167254,
+        "p95": 0.25059,
+        "mean": 0.17102008666666688,
+        "medians": [
+          0.167204,
+          0.167254,
+          0.173589
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 46224,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "deb0ad7426eda079",
+        "bodies": 64,
+        "asleep": 1,
+        "topM": 1.42,
+        "spreadM": 10,
+        "sunk": 0,
+        "snapshotBytes": 132545
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 64,
+      "steps": 180,
+      "variant": "deterministic",
+      "time": {
+        "n": 900,
+        "median": 0.452452,
+        "p95": 0.583937,
+        "mean": 0.42601629111111144,
+        "medians": [
+          0.280747,
+          0.452452,
+          0.49458
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 47830,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "ac88ef90f66829f7",
+        "bodies": 64,
+        "asleep": 3,
+        "topM": 1.41,
+        "spreadM": 10.12,
+        "sunk": 0,
+        "snapshotBytes": 134564
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-norot",
+      "bodies": 64,
+      "steps": 180,
+      "time": {
+        "n": 900,
+        "median": 0.037779,
+        "p95": 0.244568,
+        "mean": 0.09323290666666668,
+        "medians": [
+          0.027809,
+          0.037779,
+          0.048734
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 46551,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "2e4ed6fd273f512c",
+        "bodies": 64,
+        "asleep": 64,
+        "topM": 3.69,
+        "spreadM": 3.3,
+        "sunk": 0,
+        "snapshotBytes": 91653
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as200",
+      "bodies": 200,
+      "steps": 180,
+      "time": {
+        "n": 900,
+        "median": 0.684664,
+        "p95": 0.821508,
+        "mean": 0.7025712077777768,
+        "medians": [
+          0.68293,
+          0.684664,
+          0.687143
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 60,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "b1122dfa50c78337",
+        "bodies": 200,
+        "asleep": 3,
+        "topM": 2.35,
+        "spreadM": 10.4,
+        "sunk": 0
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 200,
+      "steps": 180,
+      "variant": "compat",
+      "time": {
+        "n": 900,
+        "median": 0.750498,
+        "p95": 1.499166,
+        "mean": 0.8457659044444443,
+        "medians": [
+          0.723992,
+          0.750498,
+          0.756646
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 122532,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "c690b048459aae0e",
+        "bodies": 200,
+        "asleep": 0,
+        "topM": 4.95,
+        "spreadM": 15.11,
+        "sunk": 0,
+        "snapshotBytes": 421804
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 200,
+      "steps": 180,
+      "variant": "simd",
+      "time": {
+        "n": 900,
+        "median": 0.464405,
+        "p95": 0.696821,
+        "mean": 0.4659111766666667,
+        "medians": [
+          0.453172,
+          0.464405,
+          0.778793
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 122733,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "c0b9535b93ad6ec0",
+        "bodies": 200,
+        "asleep": 0,
+        "topM": 4.94,
+        "spreadM": 15.98,
+        "sunk": 0,
+        "snapshotBytes": 415852
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 200,
+      "steps": 180,
+      "variant": "deterministic",
+      "time": {
+        "n": 900,
+        "median": 0.771008,
+        "p95": 1.014635,
+        "mean": 0.7292658911111116,
+        "medians": [
+          0.766935,
+          0.771008,
+          0.802892
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 122969,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "c690b048459aae0e",
+        "bodies": 200,
+        "asleep": 0,
+        "topM": 4.95,
+        "spreadM": 15.11,
+        "sunk": 0,
+        "snapshotBytes": 421804
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-norot",
+      "bodies": 200,
+      "steps": 180,
+      "time": {
+        "n": 900,
+        "median": 0.075449,
+        "p95": 0.435346,
+        "mean": 0.18565846444444442,
+        "medians": [
+          0.070634,
+          0.075449,
+          0.082181
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 128923,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "e4c659aaaec55779",
+        "bodies": 200,
+        "asleep": 200,
+        "topM": 6.58,
+        "spreadM": 4.89,
+        "sunk": 0,
+        "snapshotBytes": 293932
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-bare",
+      "bodies": 200,
+      "steps": 180,
+      "time": {
+        "n": 900,
+        "median": 0.695813,
+        "p95": 1.285253,
+        "mean": 0.7177075111111102,
+        "medians": [
+          0.668214,
+          0.695813,
+          0.696895
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": -1629,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "c690b048459aae0e",
+        "bodies": 200,
+        "asleep": 0,
+        "topM": 4.95,
+        "spreadM": 15.11,
+        "sunk": 0,
+        "snapshotBytes": 421804
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as",
+      "bodies": 64,
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.0867,
+        "p95": 0.182628,
+        "mean": 0.09706744933333326,
+        "medians": [
+          0.08654,
+          0.0867,
+          0.087742
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 22,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "55a1b85d3e16ea41",
+        "bodies": 64,
+        "asleep": 0,
+        "topM": 1.42,
+        "spreadM": 6.31,
+        "sunk": 0
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 64,
+      "steps": 600,
+      "variant": "compat",
+      "time": {
+        "n": 3000,
+        "median": 0.215674,
+        "p95": 0.31497,
+        "mean": 0.20727533933333292,
+        "medians": [
+          0.210614,
+          0.215674,
+          0.216436
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 40042,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "8b9779d733770833",
+        "bodies": 64,
+        "asleep": 6,
+        "topM": 1.41,
+        "spreadM": 22,
+        "sunk": 0,
+        "snapshotBytes": 133125
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 64,
+      "steps": 600,
+      "variant": "simd",
+      "time": {
+        "n": 3000,
+        "median": 0.184989,
+        "p95": 0.320308,
+        "mean": 0.18560442633333324,
+        "medians": [
+          0.133314,
+          0.184989,
+          0.189649
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 40042,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "1878c1c72106896a",
+        "bodies": 64,
+        "asleep": 35,
+        "topM": 1.42,
+        "spreadM": 21.66,
+        "sunk": 0,
+        "snapshotBytes": 126578
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 64,
+      "steps": 600,
+      "variant": "deterministic",
+      "time": {
+        "n": 3000,
+        "median": 0.225629,
+        "p95": 0.334173,
+        "mean": 0.2181295209999999,
+        "medians": [
+          0.223282,
+          0.225629,
+          0.229325
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 40042,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "8b9779d733770833",
+        "bodies": 64,
+        "asleep": 6,
+        "topM": 1.41,
+        "spreadM": 22,
+        "sunk": 0,
+        "snapshotBytes": 133125
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-norot",
+      "bodies": 64,
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.015056,
+        "p95": 0.131931,
+        "mean": 0.03311585566666671,
+        "medians": [
+          0.014626,
+          0.015056,
+          0.015069
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 47348,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "90236959e5e691f3",
+        "bodies": 64,
+        "asleep": 64,
+        "topM": 3.69,
+        "spreadM": 3.3,
+        "sunk": 0,
+        "snapshotBytes": 91653
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as200",
+      "bodies": 200,
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.608702,
+        "p95": 0.869123,
+        "mean": 0.6531987576666676,
+        "medians": [
+          0.597046,
+          0.608702,
+          0.815247
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 22,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "ee1d50fc42ec4556",
+        "bodies": 200,
+        "asleep": 0,
+        "topM": 1.77,
+        "spreadM": 10.94,
+        "sunk": 0
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 200,
+      "steps": 600,
+      "variant": "compat",
+      "time": {
+        "n": 3000,
+        "median": 0.610214,
+        "p95": 0.796957,
+        "mean": 0.6204676220000006,
+        "medians": [
+          0.608052,
+          0.610214,
+          0.612011
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 122160,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "fa7bfb18dc4b2954",
+        "bodies": 200,
+        "asleep": 1,
+        "topM": 4.94,
+        "spreadM": 34.69,
+        "sunk": 0,
+        "snapshotBytes": 415296
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 200,
+      "steps": 600,
+      "variant": "simd",
+      "time": {
+        "n": 3000,
+        "median": 0.340216,
+        "p95": 0.554197,
+        "mean": 0.36497088600000027,
+        "medians": [
+          0.336588,
+          0.340216,
+          0.34044
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 122123,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "27639c9aceefd896",
+        "bodies": 200,
+        "asleep": 3,
+        "topM": 4.94,
+        "spreadM": 36.55,
+        "sunk": 0,
+        "snapshotBytes": 407428
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "bodies": 200,
+      "steps": 600,
+      "variant": "deterministic",
+      "time": {
+        "n": 3000,
+        "median": 0.650732,
+        "p95": 0.869986,
+        "mean": 0.667058288666665,
+        "medians": [
+          0.645809,
+          0.650732,
+          0.652868
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 122262,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "fa7bfb18dc4b2954",
+        "bodies": 200,
+        "asleep": 1,
+        "topM": 4.94,
+        "spreadM": 34.69,
+        "sunk": 0,
+        "snapshotBytes": 415296
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-norot",
+      "bodies": 200,
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.03465,
+        "p95": 0.35935,
+        "mean": 0.08061617366666665,
+        "medians": [
+          0.033686,
+          0.03465,
+          0.036583
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 121707,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "d91e5b4686666cf5",
+        "bodies": 200,
+        "asleep": 200,
+        "topM": 6.58,
+        "spreadM": 4.89,
+        "sunk": 0,
+        "snapshotBytes": 293932
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-bare",
+      "bodies": 200,
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.557455,
+        "p95": 0.722208,
+        "mean": 0.5650132086666659,
+        "medians": [
+          0.554503,
+          0.557455,
+          0.55784
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 770,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "fa7bfb18dc4b2954",
+        "bodies": 200,
+        "asleep": 1,
+        "topM": 4.94,
+        "spreadM": 34.69,
+        "sunk": 0,
+        "snapshotBytes": 415296
+      },
+      "sameAcrossRuns": true
+    }
+  ]
+}

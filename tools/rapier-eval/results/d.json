@@ -1,0 +1,397 @@
+{
+  "suite": "d",
+  "environment": {
+    "node": "v24.24.0",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz x4",
+    "rapier": "0.21.0"
+  },
+  "rows": [
+    {
+      "config": "as",
+      "chain": "hinge",
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.075628,
+        "p95": 0.104353,
+        "mean": 0.07425451700000003,
+        "medians": [
+          0.075272,
+          0.075628,
+          0.075837
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 22,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "f585e6ba6ad98398",
+        "maxGapM": 0.3803,
+        "meanGapM": 0.011,
+        "tipY": 32.61
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "hinge",
+      "steps": 600,
+      "variant": "compat",
+      "time": {
+        "n": 3000,
+        "median": 0.085365,
+        "p95": 0.130211,
+        "mean": 0.09407647800000019,
+        "medians": [
+          0.085233,
+          0.085365,
+          0.08558
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 23864,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "99ff0e2329781685",
+        "maxGapM": 0.2404,
+        "meanGapM": 0.011,
+        "tipY": 33.35
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "hinge",
+      "steps": 600,
+      "variant": "simd",
+      "time": {
+        "n": 3000,
+        "median": 0.086355,
+        "p95": 0.134042,
+        "mean": 0.09754106800000005,
+        "medians": [
+          0.084355,
+          0.086355,
+          0.127717
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 23732,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "4c7811b4374ccfc6",
+        "maxGapM": 0.2871,
+        "meanGapM": 0.0109,
+        "tipY": 31.52
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "hinge",
+      "steps": 600,
+      "variant": "deterministic",
+      "time": {
+        "n": 3000,
+        "median": 0.093586,
+        "p95": 0.150349,
+        "mean": 0.10431749199999985,
+        "medians": [
+          0.091097,
+          0.093586,
+          0.141124
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 23859,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "99ff0e2329781685",
+        "maxGapM": 0.2404,
+        "meanGapM": 0.011,
+        "tipY": 33.35
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-mb",
+      "chain": "hinge",
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 1.041155,
+        "p95": 1.807237,
+        "mean": 1.1358767693333325,
+        "medians": [
+          1.040706,
+          1.041155,
+          1.086768
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 23316,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "92fc99829011517d",
+        "maxGapM": 0,
+        "meanGapM": 0,
+        "tipY": 31.81
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as",
+      "chain": "spring",
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.014266,
+        "p95": 0.01825,
+        "mean": 0.014997228000000057,
+        "medians": [
+          0.014261,
+          0.014266,
+          0.014273
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 22,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "f6c3612e5f999eb8",
+        "maxGapM": 3.8742,
+        "meanGapM": 0.9365,
+        "tipY": 1.2
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "spring",
+      "steps": 600,
+      "variant": "compat",
+      "time": {
+        "n": 3000,
+        "median": 0.052104,
+        "p95": 0.081618,
+        "mean": 0.05879263700000006,
+        "medians": [
+          0.051344,
+          0.052104,
+          0.079767
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 24138,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "7691ec8d225c4ae2",
+        "maxGapM": 6.4516,
+        "meanGapM": 1.6888,
+        "tipY": 11.43
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "spring",
+      "steps": 600,
+      "variant": "simd",
+      "time": {
+        "n": 3000,
+        "median": 0.052871,
+        "p95": 0.081234,
+        "mean": 0.05920392266666672,
+        "medians": [
+          0.052207,
+          0.052871,
+          0.057298
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 24028,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "7691ec8d225c4ae2",
+        "maxGapM": 6.4516,
+        "meanGapM": 1.6888,
+        "tipY": 11.43
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "spring",
+      "steps": 600,
+      "variant": "deterministic",
+      "time": {
+        "n": 3000,
+        "median": 0.055204,
+        "p95": 0.082821,
+        "mean": 0.06159550066666682,
+        "medians": [
+          0.054677,
+          0.055204,
+          0.087406
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 23940,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "7691ec8d225c4ae2",
+        "maxGapM": 6.4516,
+        "meanGapM": 1.6888,
+        "tipY": 11.43
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "as",
+      "chain": "fixed",
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.007697,
+        "p95": 0.011092,
+        "mean": 0.008257730333333367,
+        "medians": [
+          0.007687,
+          0.007697,
+          0.012277
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 22,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "c85fd69e87bf6b46",
+        "maxGapM": 0.009,
+        "meanGapM": 0.0028,
+        "tipY": 39.95
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "fixed",
+      "steps": 600,
+      "variant": "compat",
+      "time": {
+        "n": 3000,
+        "median": 0.049712,
+        "p95": 0.073574,
+        "mean": 0.054537016333333334,
+        "medians": [
+          0.049125,
+          0.049712,
+          0.050435
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 14207,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "46e1c3f509a31e88",
+        "maxGapM": 1.54,
+        "meanGapM": 0.0611,
+        "tipY": 34.03
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "fixed",
+      "steps": 600,
+      "variant": "simd",
+      "time": {
+        "n": 3000,
+        "median": 0.048447,
+        "p95": 0.081692,
+        "mean": 0.057394556999999985,
+        "medians": [
+          0.047485,
+          0.048447,
+          0.069392
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 14212,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "c46b586895e318d0",
+        "maxGapM": 1.54,
+        "meanGapM": 0.0611,
+        "tipY": 34.03
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier",
+      "chain": "fixed",
+      "steps": 600,
+      "variant": "deterministic",
+      "time": {
+        "n": 3000,
+        "median": 0.052066,
+        "p95": 0.077126,
+        "mean": 0.05710731933333335,
+        "medians": [
+          0.052009,
+          0.052066,
+          0.052414
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 14202,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "46e1c3f509a31e88",
+        "maxGapM": 1.54,
+        "meanGapM": 0.0611,
+        "tipY": 34.03
+      },
+      "sameAcrossRuns": true
+    },
+    {
+      "config": "rapier-mb",
+      "chain": "fixed",
+      "steps": 600,
+      "time": {
+        "n": 3000,
+        "median": 0.012944,
+        "p95": 0.03781,
+        "mean": 0.017283430333333318,
+        "medians": [
+          0.011426,
+          0.012944,
+          0.01394
+        ]
+      },
+      "alloc": {
+        "bytesPerStep": 14138,
+        "gcs": 0
+      },
+      "state": {
+        "hash": "f4dbe13a7f95672c",
+        "maxGapM": 0,
+        "meanGapM": 0,
+        "tipY": 40
+      },
+      "sameAcrossRuns": true
+    }
+  ]
+}
