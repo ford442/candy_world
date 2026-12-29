@@ -6,9 +6,12 @@ import { uAudioLow, uAudioHigh, uGlitchIntensity, uTime } from '../foliage/index
 import { nightMarketBatcher } from '../foliage/night-market-batcher.ts';
 import { updateRainbowSky, type RainbowWeatherInput } from '../foliage/rainbow.ts';
 import {
+    NIGHT_DIM,
     uSkyTopColor,
     uSkyBottomColor,
     uHorizonColor,
+    uFogColor,
+    uSkyDarkness,
     uAtmosphereIntensity,
 } from '../foliage/sky.ts';
 import { uStarOpacity } from '../foliage/stars.ts';
@@ -23,40 +26,12 @@ import { WeatherState } from '../systems/weather/weather-types.ts';
 import { updateWindDebug } from '../systems/wind-debug.ts';
 import { updateWind, type WindUpdateInput } from '../systems/wind-uniforms.ts';
 import { profiler } from '../utils/profiler.ts';
-import { CONFIG, DURATION_SUNRISE, DURATION_DAY, DURATION_SUNSET } from './config.ts';
-import {
-    getCyclePos,
-    getDayNightBias,
-    getSunArcAngle,
-    isDeepNight,
-    isNightCyclePos,
-} from './cycle.ts';
+import { CONFIG } from './config.ts';
+import { applyWeatherTint, createCycleLighting, resolveCycleLighting } from './cycle-lighting.ts';
+import { getCyclePos, getDayNightBias, isDeepNight, isNightCyclePos } from './cycle.ts';
 import { cameraRef } from './game-loop-core.ts';
 import {
-    _scratchBaseSkyTop,
-    _scratchBaseSkyBot,
-    _scratchBaseFog,
-    COLOR_STORM_SKY_TOP,
-    COLOR_STORM_SKY_BOT,
-    COLOR_STORM_FOG,
-    COLOR_RAIN,
-    COLOR_RAIN_FOG,
-    COLOR_NIGHT_SKY_TOP,
-    COLOR_NIGHT_SKY_BOT,
-    COLOR_NIGHT_FOG,
-    COLOR_DAY_SKY_TOP,
-    COLOR_DAY_SKY_BOT,
-    COLOR_DAY_FOG,
-    COLOR_SUNRISE_SKY_BOT,
-    COLOR_SUNRISE_FOG,
-    COLOR_SUNSET_SKY_TOP,
-    COLOR_SUNSET_SKY_BOT,
-    COLOR_SUNSET_FOG,
-    COLOR_DEEP_NIGHT_SKY_TOP,
-    COLOR_DEEP_NIGHT_SKY_BOT,
-    COLOR_DEEP_NIGHT_FOG,
     _scratchSunVector,
-    _scratchLightDir,
     _scratchNormalizedSunDir,
     _scratchMoonVector,
     _scratchAuroraColor,
@@ -86,6 +61,13 @@ const _windInput: WindUpdateInput = {
     stormIntensity: 0,
     seasonGustScale: 1,
 };
+
+/** This frame's sky and light, resolved in place: the cycle first, then the weather's tint. */
+const _cycle = createCycleLighting();
+/** How much of the weather's tint is a storm's rather than a shower's, 0–1. */
+let _stormShare = 0;
+/** How fast one becomes the other, per second. */
+const STORM_SHARE_RATE = 0.7;
 
 const _rainbowWeather: RainbowWeatherInput = {
     state: WeatherState.CLEAR,
@@ -146,67 +128,36 @@ export function updateVisualsPhase(
         updateWindDebug();
     }
 
-    if (sceneRef && sceneRef.fog instanceof THREE.FogExp2) {
-        let baseDens = isNightNow ? 0.003 : 0.002;
-        if (weatherState === WeatherState.STORM) {
-            baseDens = THREE.MathUtils.lerp(baseDens, 0.008, weatherIntensity);
-        } else if (weatherState === WeatherState.RAIN) {
-            baseDens = THREE.MathUtils.lerp(baseDens, 0.005, weatherIntensity);
-        }
-        sceneRef.fog.density = THREE.MathUtils.lerp(sceneRef.fog.density, baseDens, delta);
+    resolveCycleLighting(cyclePos, _cycle);
+
+    // Clearing keeps the tint it had while the intensity runs out.
+    if (weatherState !== WeatherState.CLEAR) {
+        const target = weatherState === WeatherState.STORM ? 1 : 0;
+        _stormShare =
+            weatherIntensity < 0.05
+                ? target
+                : THREE.MathUtils.damp(_stormShare, target, STORM_SHARE_RATE, delta);
     }
+    applyWeatherTint(_cycle, weatherIntensity, _stormShare);
 
-    _scratchBaseSkyTop.copy(COLOR_NIGHT_SKY_TOP);
-    _scratchBaseSkyBot.copy(COLOR_NIGHT_SKY_BOT);
-    _scratchBaseFog.copy(COLOR_NIGHT_FOG);
+    (uSkyTopColor.value as unknown as THREE.Color).copy(_cycle.skyTop);
+    (uSkyBottomColor.value as unknown as THREE.Color).copy(_cycle.skyBot);
+    (uHorizonColor.value as unknown as THREE.Color).copy(_cycle.horizon);
+    (uFogColor.value as unknown as THREE.Color).copy(_cycle.fog);
 
-    if (cyclePos < DURATION_SUNRISE) {
-        const p = cyclePos / DURATION_SUNRISE;
-        _scratchBaseSkyTop.lerpColors(COLOR_NIGHT_SKY_TOP, COLOR_DAY_SKY_TOP, p);
-        _scratchBaseSkyBot.lerpColors(COLOR_NIGHT_SKY_BOT, COLOR_SUNRISE_SKY_BOT, p);
-        _scratchBaseFog.lerpColors(COLOR_NIGHT_FOG, COLOR_SUNRISE_FOG, p);
-    } else if (cyclePos < DURATION_SUNRISE + DURATION_DAY) {
-        _scratchBaseSkyTop.copy(COLOR_DAY_SKY_TOP);
-        _scratchBaseSkyBot.copy(COLOR_DAY_SKY_BOT);
-        _scratchBaseFog.copy(COLOR_DAY_FOG);
-    } else if (cyclePos < DURATION_SUNRISE + DURATION_DAY + DURATION_SUNSET) {
-        const p = (cyclePos - (DURATION_SUNRISE + DURATION_DAY)) / DURATION_SUNSET;
-        _scratchBaseSkyTop.lerpColors(COLOR_DAY_SKY_TOP, COLOR_SUNSET_SKY_TOP, p);
-        _scratchBaseSkyBot.lerpColors(COLOR_DAY_SKY_BOT, COLOR_SUNSET_SKY_BOT, p);
-        _scratchBaseFog.lerpColors(COLOR_DAY_FOG, COLOR_SUNSET_FOG, p);
-    } else {
-        _scratchBaseSkyTop.copy(COLOR_DEEP_NIGHT_SKY_TOP);
-        _scratchBaseSkyBot.copy(COLOR_DEEP_NIGHT_SKY_BOT);
-        _scratchBaseFog.copy(COLOR_DEEP_NIGHT_FOG);
-    }
-
-    if (weatherState === WeatherState.STORM) {
-        _scratchBaseSkyTop.lerp(COLOR_STORM_SKY_TOP, weatherIntensity);
-        _scratchBaseSkyBot.lerp(COLOR_STORM_SKY_BOT, weatherIntensity);
-        _scratchBaseFog.lerp(COLOR_STORM_FOG, weatherIntensity);
-    } else if (weatherState === WeatherState.RAIN) {
-        _scratchBaseSkyTop.lerp(COLOR_RAIN, weatherIntensity * 0.5);
-        _scratchBaseSkyBot.lerp(COLOR_RAIN_FOG, weatherIntensity * 0.5);
-        _scratchBaseFog.lerp(COLOR_RAIN_FOG, weatherIntensity);
-    }
-
-    const tslSkyTop = uSkyTopColor.value as unknown as THREE.Color;
-    const tslSkyBot = uSkyBottomColor.value as unknown as THREE.Color;
-    const tslHorizon = uHorizonColor.value as unknown as THREE.Color;
-    tslSkyTop.copy(_scratchBaseSkyTop);
-    tslSkyBot.copy(_scratchBaseSkyBot);
-    tslHorizon.copy(_scratchBaseFog);
-
-    if (sceneRef && sceneRef.fog instanceof THREE.FogExp2) {
-        sceneRef.fog.color.copy(_scratchBaseFog);
-        if (sceneRef.background instanceof THREE.Color) {
-            sceneRef.background.copy(_scratchBaseFog);
+    // The TSL fog node reads the uniforms above. `scene.fog` is what CPU code
+    // reads (aerial perspective), so it carries the dimming the node applies.
+    const sceneFog = sceneRef?.fog;
+    if (sceneFog instanceof THREE.Fog) {
+        sceneFog.color
+            .copy(_cycle.fog)
+            .multiplyScalar(1 - (uSkyDarkness.value as number) * NIGHT_DIM);
+        if (sceneRef?.background instanceof THREE.Color) {
+            sceneRef.background.copy(sceneFog.color);
         }
     }
 
-    const sunArc = getSunArcAngle(cyclePos);
-    _scratchSunVector.set(Math.cos(sunArc), Math.sin(sunArc), 0.5).normalize();
-    _scratchLightDir.copy(_scratchSunVector).multiplyScalar(-1);
+    _scratchSunVector.copy(_cycle.sunDirection);
 
     // Rainbow: placed by the optics around the antisolar point of this sun.
     _rainbowWeather.state = weatherState;
@@ -220,28 +171,18 @@ export function updateVisualsPhase(
     );
 
     if (sunLightRef) {
-        const isSunUp = _scratchSunVector.y > -0.2;
-        sunLightRef.intensity = isSunUp
-            ? THREE.MathUtils.lerp(0, 1.5, (_scratchSunVector.y + 0.2) / 0.4)
-            : 0;
-        if (weatherState === WeatherState.STORM) {
-            sunLightRef.intensity *= 1.0 - weatherIntensity * 0.8;
-        } else if (weatherState === WeatherState.RAIN) {
-            sunLightRef.intensity *= 1.0 - weatherIntensity * 0.4;
-        }
+        sunLightRef.color.copy(_cycle.direct);
+        sunLightRef.intensity = _cycle.directIntensity;
 
-        _scratchNormalizedSunDir.copy(_scratchSunVector).normalize();
+        _scratchNormalizedSunDir.copy(_cycle.lightDirection);
         updateSunShadowFollow(sunLightRef, _playerPos, _scratchNormalizedSunDir);
     }
 
     if (ambientLightRef) {
+        ambientLightRef.color.copy(_cycle.ambient);
+        ambientLightRef.intensity = _cycle.ambientIntensity;
         if (ambientLightRef instanceof THREE.HemisphereLight) {
-            ambientLightRef.color.copy(_scratchBaseSkyTop);
-            ambientLightRef.groundColor.copy(_scratchBaseFog).multiplyScalar(0.5);
-            ambientLightRef.intensity = isNightNow ? 0.3 : 0.6;
-        } else {
-            ambientLightRef.color.copy(_scratchBaseSkyTop);
-            ambientLightRef.intensity = isNightNow ? 0.2 : 0.5;
+            ambientLightRef.groundColor.copy(_cycle.fog).multiplyScalar(0.5);
         }
     }
 
@@ -249,34 +190,23 @@ export function updateVisualsPhase(
     if (sunGlowRef) {
         sunGlowRef.position.copy(_scratchSunVector).multiplyScalar(400);
         sunGlowRef.lookAt(0, 0, 0);
-        sunGlowRef.visible = _scratchSunVector.y > -0.1;
-        if (sunGlowMatRef && 'opacity' in sunGlowMatRef) {
-            (sunGlowMatRef as THREE.Material & { opacity: number }).opacity = THREE.MathUtils.lerp(
-                0,
-                0.8,
-                (_scratchSunVector.y + 0.1) / 0.2
-            );
-        }
+        sunGlowRef.visible = _cycle.glowOpacity > 0;
+        if (sunGlowMatRef) sunGlowMatRef.opacity = _cycle.glowOpacity;
     }
 
     if (sunCoronaRef) {
         sunCoronaRef.position.copy(_scratchSunVector).multiplyScalar(390);
         sunCoronaRef.lookAt(0, 0, 0);
-        sunCoronaRef.visible = _scratchSunVector.y > -0.05;
-        if (coronaMatRef && 'opacity' in coronaMatRef) {
-            (coronaMatRef as THREE.Material & { opacity: number }).opacity = THREE.MathUtils.lerp(
-                0,
-                0.5,
-                (_scratchSunVector.y + 0.05) / 0.15
-            );
-        }
+        sunCoronaRef.visible = _cycle.coronaOpacity > 0;
+        if (coronaMatRef) coronaMatRef.opacity = _cycle.coronaOpacity;
     }
 
     if (moonRef) {
         _scratchMoonVector.set(-_scratchSunVector.x, -_scratchSunVector.y, -_scratchSunVector.z);
         moonRef.position.copy(_scratchMoonVector).multiplyScalar(350);
         moonRef.lookAt(0, 0, 0);
-        moonRef.visible = isNightNow;
+        // Rises and sets at the horizon, not at the phase boundary.
+        moonRef.visible = _scratchMoonVector.y > -0.1;
     }
 
     setShaftIsGoldenHour(_scratchSunVector.y > 0.0 && _scratchSunVector.y < 0.35);
@@ -290,14 +220,12 @@ export function updateVisualsPhase(
     (uTime.value as number) = t;
     (uAudioLow.value as number) = audioState?.kickTrigger || 0;
     (uAudioHigh.value as number) = audioState?.energy || 0;
-    uAtmosphereIntensity.value = weatherIntensity;
+    uAtmosphereIntensity.value = Math.max(_cycle.atmosphereIntensity, weatherIntensity);
 
-    const baseStarVis = THREE.MathUtils.clamp(-_scratchSunVector.y * 2.0, 0.0, 1.0);
-    uStarOpacity.value = baseStarVis * (1.0 - weatherIntensity * 0.9);
+    uStarOpacity.value = _cycle.starOpacity * (1.0 - weatherIntensity * 0.9);
 
-    const baseAuroraVis = isNightNow
-        ? THREE.MathUtils.clamp(-_scratchSunVector.y, 0.0, 1.0) * (1.0 - weatherIntensity)
-        : 0;
+    const baseAuroraVis =
+        THREE.MathUtils.clamp(-_scratchSunVector.y, 0.0, 1.0) * (1.0 - weatherIntensity);
 
     if (
         BiomeUniforms &&
@@ -361,8 +289,8 @@ export function updateVisualsPhase(
         // when the volume was never allocated (`low` tier, CI, ?gi=off).
         profiler.measure('IrradianceProbes', () => {
             updateIrradianceProbes((cameraRef as THREE.PerspectiveCamera).position, {
-                sky: _scratchBaseSkyTop,
-                ground: _scratchBaseFog,
+                sky: _cycle.skyTop,
+                ground: _cycle.fog,
                 sun: sunLightRef?.color,
                 sunIntensity: sunLightRef?.intensity ?? 0,
                 sunDirection: _scratchNormalizedSunDir,

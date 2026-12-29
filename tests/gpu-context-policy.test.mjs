@@ -301,7 +301,7 @@ for (const c of urlCases) {
 }
 
 // --- 3. Canvas / MSAA / HDR ---------------------------------------------------
-assert.equal(GPU_ALPHA, true);
+assert.equal(GPU_ALPHA, false, 'nothing shows through the canvas');
 assert.equal(GPU_POWER_PREFERENCE, 'high-performance');
 assert.equal(SCENE_PASS_SAMPLES, 4);
 assert.equal(resolveCanvasAntialias(false), false, 'post stack on: no canvas MSAA');
@@ -315,7 +315,7 @@ const canvasCases = [
         extended: false,
         expect: {
             format: 'bgra8unorm',
-            alphaMode: 'premultiplied',
+            alphaMode: 'opaque',
             colorSpace: 'srgb',
             toneMapping: 'standard',
             usage: USAGE,
@@ -327,7 +327,7 @@ const canvasCases = [
         extended: false,
         expect: {
             format: 'bgra8unorm',
-            alphaMode: 'premultiplied',
+            alphaMode: 'opaque',
             colorSpace: 'srgb',
             toneMapping: 'standard',
             usage: USAGE,
@@ -339,7 +339,7 @@ const canvasCases = [
         extended: true,
         expect: {
             format: HDR_CANVAS_FORMAT,
-            alphaMode: 'premultiplied',
+            alphaMode: 'opaque',
             colorSpace: 'display-p3',
             toneMapping: 'extended',
             usage: USAGE,
@@ -351,7 +351,7 @@ const canvasCases = [
         extended: true,
         expect: {
             format: HDR_CANVAS_FORMAT,
-            alphaMode: 'premultiplied',
+            alphaMode: 'opaque',
             colorSpace: 'srgb',
             toneMapping: 'extended',
             usage: USAGE,
@@ -420,7 +420,7 @@ assert.deepEqual(cfg, {
     device: fakeDevice,
     format: HDR_CANVAS_FORMAT,
     usage: USAGE,
-    alphaMode: 'premultiplied',
+    alphaMode: 'opaque',
     colorSpace: 'display-p3',
     toneMapping: { mode: 'extended' },
 });

@@ -39,7 +39,7 @@ export const PALETTE: Record<string, PaletteEntry> = {
         fog: new THREE.Color(0xffc5d3), // Warmer pastel pink fog
         sun: new THREE.Color(0xfffaf0), // Warm white sunlight
         amb: new THREE.Color(0xfff5ee), // Soft seashell ambient
-        sunInt: 0.9,
+        sunInt: 3, // Noon, the brightest the cycle gets (CYCLE_LIGHT_RANGES)
         ambInt: 0.65,
         atmosphereIntensity: 0.3,
     },
@@ -74,29 +74,31 @@ export const PALETTE: Record<string, PaletteEntry> = {
         fog: new THREE.Color(0xe87b9f), // Candy pink-coral fog
         sun: new THREE.Color(0xffa040), // Golden-orange sun
         amb: new THREE.Color(0x9b5050), // Warm reddish ambient
-        sunInt: 0.55,
+        sunInt: 1.8,
         ambInt: 0.45,
         atmosphereIntensity: 0.7, // Strong atmospheric effect at sunset
     },
+    // The grade's contrast step takes anything darker than ~0x303030 to black, so
+    // night is authored lighter than it looks on screen.
     night: {
-        skyTop: new THREE.Color(0x0a0a2e), // Deeper night blue with slight color
-        skyBot: new THREE.Color(0x1a1a35), // Slightly lighter horizon at night
-        horizon: new THREE.Color(0x2a2a4a), // Subtle purple-blue horizon glow
-        fog: new THREE.Color(0x0a0a18), // Dark blue-tinted fog
-        sun: new THREE.Color(0x334466), // Moonlight blue tint
-        amb: new THREE.Color(0x080815), // Very dim ambient
-        sunInt: 0.12,
-        ambInt: 0.08,
+        skyTop: new THREE.Color(0x1c2358), // Deep night blue
+        skyBot: new THREE.Color(0x343d82), // Lifts toward the horizon
+        horizon: new THREE.Color(0x505ca6), // Periwinkle horizon glow
+        fog: new THREE.Color(0x5c6ab4), // Moonlit blue haze
+        sun: new THREE.Color(0xb4c2ff), // Moonlight blue tint
+        amb: new THREE.Color(0x8b9be0), // Blue fill, enough to read the ground by
+        sunInt: 0.7, // The moon
+        ambInt: 1.0,
         atmosphereIntensity: 0.15, // Subtle night atmosphere
     },
     sunrise: {
         skyTop: new THREE.Color(0x48d8e8), // Bright turquoise dawn sky
         skyBot: new THREE.Color(0xff9bac), // Warm rosy pink
         horizon: new THREE.Color(0xffd4a3), // Golden peachy horizon
-        fog: new THREE.Color(0xffe4ca), // Peachy-warm fog
+        fog: new THREE.Color(0xffbfcb), // Blush fog: night blue blends into it through lilac, not grey
         sun: new THREE.Color(0xffe066), // Golden morning light
         amb: new THREE.Color(0xffc8d8), // Soft pink ambient
-        sunInt: 0.65,
+        sunInt: 2,
         ambInt: 0.55,
         atmosphereIntensity: 0.6, // Strong morning atmosphere
     },

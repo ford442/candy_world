@@ -187,15 +187,13 @@ test('a new world opens in full daylight', () => {
     assert(start.sunIntensity === 1, `full sun at the start, got ${start.sunIntensity}`);
 });
 
-test('night darkness on the fog colour does not build up over frames', () => {
+test('night darkness has one writer for the fog colour', () => {
+    // The game loop writes the cycle's fog every frame and dims it for the night
+    // (game-loop-visuals.ts); the weather used to darken it a second time.
     const fog = { color: PALETTE.day.fog.clone() };
     const atmosphere = new AtmosphereManager({ scene: { fog }, cloudDensity: 1 });
     atmosphere.applyDarknessLogic({ moonIntensity: 0.5 }, 0);
-    const once = fog.color.getHex();
-    for (let i = 0; i < 200; i++) atmosphere.applyDarknessLogic({ moonIntensity: 0.5 }, 0);
-    assert(fog.color.getHex() === once, 'same light, same colour after 200 frames');
-    atmosphere.applyDarknessLogic({ moonIntensity: 0 }, 0);
-    assert(fog.color.equals(PALETTE.day.fog), 'day brings the pastel fog back');
+    assert(fog.color.equals(PALETTE.day.fog), 'the weather leaves the fog colour alone');
 });
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);

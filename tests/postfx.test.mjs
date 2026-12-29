@@ -193,7 +193,10 @@ function withGraphics(graphics) {
     );
     // Post-AA runs on the tone-mapped image, without a second colour transform.
     assert.match(webgpuPost, /outputColorTransform = false/);
-    assert.match(webgpuPost, /fxaa\(display\)/);
+    assert.match(webgpuPost, /const image = rtt\(display\)/);
+    assert.match(webgpuPost, /fxaa\(image\)/);
+    // FSR 1 takes that finished image too, never the linear scene pass.
+    assert.doesNotMatch(webgpuPost, /fsr1\(scenePass/);
 }
 
 console.log('postfx tests passed');

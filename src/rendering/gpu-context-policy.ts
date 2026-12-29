@@ -253,14 +253,15 @@ export interface GpuHdrReport {
 export const HDR_CANVAS_FORMAT: GPUTextureFormat = 'rgba16float';
 
 /**
- * Alpha mode for the canvas context.
+ * Alpha mode for the canvas context: `false` → `alphaMode: 'opaque'`.
  *
- * Three maps `alpha: true` → `alphaMode: 'premultiplied'`, which is also its
- * default. The HUD, loading screen, badges, and accessibility menu are plain
- * DOM stacked over the canvas and rely on premultiplied compositing, so this
- * pins today's behaviour explicitly instead of inheriting it.
+ * Every frame fills the canvas (sky dome, then a full-screen post quad), and
+ * the HUD, loading screen, badges and menus are DOM stacked over it, so nothing
+ * needs the page to show through. Opaque lets the browser skip blending the
+ * canvas with what is behind it. Photo mode reads the same canvas: no
+ * transparent pixels end up in a PNG.
  */
-export const GPU_ALPHA = true;
+export const GPU_ALPHA = false;
 
 /**
  * MSAA samples for the post-FX scene pass, the `rgba16float` target the world

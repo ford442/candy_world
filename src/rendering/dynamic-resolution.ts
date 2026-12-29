@@ -2,7 +2,7 @@
  * Dynamic resolution for the post-FX scene pass.
  *
  * The GPU frame timer (`gpu-frame-timer.ts`) reports the GPU time of a frame
- * every 30 frames. This keeps that time inside a budget by scaling the scene
+ * every 12 frames. This keeps that time inside a budget by scaling the scene
  * pass (`PassNode.setResolutionScale`) between {@link DEFAULT_MIN_SCALE} and 1;
  * the post graph upscales the result (FSR 1, or TAA-U with TRAA). The cap set
  * by the tier's pixel ratio is never exceeded: 1 means "the drawing buffer".
@@ -27,7 +27,7 @@ export interface DynamicResolutionConfig {
     dropRatio: number;
     /** Under `budgetMs × raiseRatio` counts as headroom. */
     raiseRatio: number;
-    /** Consecutive over-budget samples before the scale drops (~0.5 s each). */
+    /** Consecutive over-budget samples before the scale drops (0.2 s each at 60 FPS). */
     dropAfter: number;
     /** Consecutive headroom samples before the scale rises one step. */
     raiseAfter: number;
