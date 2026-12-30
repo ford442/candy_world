@@ -9,57 +9,9 @@
 // Run: npm run test:fireflies
 
 import assert from 'node:assert/strict';
+import { buildMaterial } from './support/node-material-build.mjs';
 
-const fakeCanvas = () => ({
-    style: {},
-    width: 1,
-    height: 1,
-    addEventListener() {},
-    removeEventListener() {},
-    getContext() {
-        return null;
-    },
-});
-globalThis.document = { createElementNS: fakeCanvas, createElement: fakeCanvas };
-globalThis.window = globalThis.window ?? {
-    location: { search: '' },
-    addEventListener() {},
-    removeEventListener() {},
-    devicePixelRatio: 1,
-};
-
-const QUIET = /before the backend is initialized|WebGPU is not available/;
-for (const level of ['warn', 'log']) {
-    const original = console[level].bind(console);
-    console[level] = (...args) => {
-        if (typeof args[0] === 'string' && !args[0].startsWith('❌') && QUIET.test(args[0])) return;
-        original(...args);
-    };
-}
-
-const THREE = await import('three/webgpu');
 const { createFireflies } = await import('../src/foliage/fireflies.ts');
-
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera();
-
-function makeRenderer(forceWebGL) {
-    const renderer = new THREE.WebGPURenderer({ forceWebGL });
-    renderer.init = async () => renderer;
-    renderer._initialized = true;
-    renderer.hasFeature = () => false;
-    if (forceWebGL) {
-        renderer.backend.gl = {};
-        renderer.backend.extensions = { has: () => false, get: () => null };
-        renderer.backend.capabilities = { getUniformBufferLimit: () => 65536 };
-    } else {
-        renderer.backend.device = {
-            limits: { maxUniformBufferBindingSize: 65536 },
-            features: new Set(),
-        };
-    }
-    return renderer;
-}
 
 const mesh = createFireflies(16, 10);
 assert.equal(mesh.userData.computeNode, undefined, 'fireflies need no compute pass');
@@ -78,14 +30,7 @@ for (const [language, forceWebGL] of [
     ['WGSL', false],
     ['GLSL', true],
 ]) {
-    const renderer = makeRenderer(forceWebGL);
-    const builder = renderer.backend.createNodeBuilder(mesh, renderer);
-    builder.scene = scene;
-    builder.material = mesh.material;
-    builder.camera = camera;
-    builder.context.material = mesh.material;
-    builder.lightsNode = renderer.lighting.getNode(scene, camera);
-    builder.build();
+    const builder = buildMaterial(mesh, { forceWebGL });
 
     assert.match(builder.vertexShader, forceWebGL ? /#version 300 es/ : /@vertex/);
     const storageNodes = [...builder.nodes].filter((node) => node.isStorageBufferNode);

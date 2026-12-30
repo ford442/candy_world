@@ -49,12 +49,13 @@ import {
     vineSwings,
     setActiveVineSwing,
 } from '../../world/state.ts';
-import { optimizedDiscovery, discoverySystem, checkPlayerDiscovery } from '../discovery/discovery-optimized.ts';
-import { DISCOVERY_MAP } from '../discovery/discovery-map.ts';
 import {
-    getGroundHeight,
-    sampleGroundNormal,
-} from '../ground-system.ts';
+    optimizedDiscovery,
+    discoverySystem,
+    checkPlayerDiscovery,
+} from '../discovery/discovery-optimized.ts';
+import { DISCOVERY_MAP } from '../discovery/discovery-map.ts';
+import { getGroundHeight, sampleGroundNormal } from '../ground-system.ts';
 import { getUnifiedGroundHeightTyped } from './physics-math.ts';
 import { unlockSystem } from '../unlocks.ts';
 import type { VineSwing } from '../../foliage/vine-swing.ts';
@@ -173,19 +174,7 @@ export function checkHarmonyOrbs() {
         const dz = orb.position.z - playerPos.z;
         const distSq = dx * dx + dy * dy + dz * dz;
         if (distSq < radiusSq) {
-            orb.active = false;
-
-            // Zero-scale + translate-far-below hides the instance without an
-            // Object3D dummy or a Matrix4.compose() allocation (#1694): a
-            // zero-scale transform collapses rotation, so only the
-            // translation and homogeneous row need writing.
-            const matrixArray = harmonyOrbSystem.mesh.instanceMatrix.array as Float32Array;
-            const offset = i * 16;
-            matrixArray.fill(0, offset, offset + 16);
-            matrixArray[offset + 13] = -9999;
-            matrixArray[offset + 15] = 1;
-
-            harmonyOrbSystem.mesh.instanceMatrix.needsUpdate = true;
+            harmonyOrbSystem.removeOrb(i);
             spawnImpact(orb.position, 'berry', 0x9933ff);
             unlockSystem.harvest('harmony_orb', 1, 'Harmony Orb');
             if (uChromaticIntensity) {
@@ -491,7 +480,10 @@ export async function initCppPhysics(camera: THREE.Camera) {
     // Clouds carry `userData.tier` and trampolines `userData.capRadius/capHeight`,
     // which FoliageObject's userData does not declare.
     const validClouds = filterValidPhysicsObjects(foliageClouds, 'cloud') as Cloud[];
-    const validTrampolines = filterValidPhysicsObjects(foliageTrampolines, 'trampoline') as Trampoline[];
+    const validTrampolines = filterValidPhysicsObjects(
+        foliageTrampolines,
+        'trampoline'
+    ) as Trampoline[];
     // ⚡ OPTIMIZATION: Removed unused batchData allocation to prevent GC spikes.
     // C++ obstacles are intentionally unused because AssemblyScript owns collision.
 
@@ -517,13 +509,7 @@ export async function initCppPhysics(camera: THREE.Camera) {
         );
     } else {
         // No arpeggio ferns yet (Core mode): upload only structural collision objects.
-        uploadCollisionObjects(
-            validCaves,
-            validMushrooms,
-            validClouds,
-            validTrampolines,
-            []
-        );
+        uploadCollisionObjects(validCaves, validMushrooms, validClouds, validTrampolines, []);
     }
     console.log('[Physics] Engines Initialized (C++ & ASC).');
 }

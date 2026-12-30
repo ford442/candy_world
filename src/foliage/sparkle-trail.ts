@@ -1,37 +1,24 @@
 import * as THREE from 'three';
-import { vec4, attribute, float, mix, color, vec3, smoothstep, sin, positionLocal, cos, Fn, instanceIndex, storage, uniform, If, length, floor } from 'three/tsl';
-import { PointsNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
-import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
-
-// WGSL-compatible modulo: x - y * floor(x / y)
-// Note: Converts inputs to float first since WGSL floor() only works on floats
-const modFloat = (x: any, y: any) => {
-    const xf = float(x);
-    const yf = float(y);
-    return xf.sub(yf.mul(xf.div(yf).floor()));
-};
 import {
-    uTime,
-    uAudioHigh,
-    uAudioLow,
-    asNode,
-    type FloatNode,
-} from './material-core.ts';
+    attribute,
+    float,
+    mix,
+    color,
+    vec3,
+    smoothstep,
+    sin,
+    cos,
+    positionGeometry,
+} from 'three/tsl';
+import { PointsNodeMaterial } from 'three/webgpu';
+import { uTime, uAudioHigh, uAudioLow } from './material-core.ts';
+import { SpawnRing } from './spawn-ring.ts';
 
 const TRAIL_SIZE = 2000; // Increased buffer size for richer trails
 
-// Exporting interface for better type safety if needed elsewhere
-export interface SparkleTrailUserData {
-    head: number;
-    isSparkleTrail: boolean;
-    bufferSize: number;
-    computeNode: any;
-    uSpawnPos: any;
-    uSpawnVel: any;
-    uSpawnCount: any;
-    uSpawnIndex: any;
-    uDeltaTime: any;
-    uCurrentTime: any;
+interface SparkleTrailUserData {
+    isSparkleTrail: true;
+    ring: SpawnRing;
 }
 
 function ensureUVAttribute(geometry: THREE.BufferGeometry) {
@@ -42,31 +29,25 @@ function ensureUVAttribute(geometry: THREE.BufferGeometry) {
     }
 }
 
+/**
+ * Sparkles left behind the moving player. {@link updateSparkleTrail} writes a
+ * sparkle's spawn data once and the vertex stage moves it from `uTime`.
+ */
 export function createSparkleTrail(): THREE.Points {
     const geo = new THREE.BufferGeometry();
     const positions = new Float32Array(TRAIL_SIZE * 3);
     const states = new Float32Array(TRAIL_SIZE * 4); // x: birthTime, y: lifeSpan, z: spawnSpeed, w: randomOffset
-    const randOffsets = new Float32Array(TRAIL_SIZE * 3); // random position offset for juice
 
     // Fill with initial data to avoid empty buffer issues
     for (let i = 0; i < TRAIL_SIZE; i++) {
         states[i * 4] = -1000; // birthTime
-        states[i * 4 + 1] = 0; // lifeSpan
-        states[i * 4 + 2] = 0; // spawnSpeed
         states[i * 4 + 3] = Math.random(); // random scalar
-
-        randOffsets[i * 3] = (Math.random() - 0.5) * 0.6;
-        randOffsets[i * 3 + 1] = 0.1 + Math.random() * 0.4;
-        randOffsets[i * 3 + 2] = (Math.random() - 0.5) * 0.6;
     }
 
-    // Use Storage Buffers for Compute Shaders
-    const positionBuffer = new StorageBufferAttribute(positions, 3);
-    const stateBuffer = new StorageBufferAttribute(states, 4);
-    const offsetBuffer = new StorageBufferAttribute(randOffsets, 3);
-
-    geo.setAttribute('position', positionBuffer);
-    geo.setAttribute('state', stateBuffer);
+    const position = new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage);
+    const stateAttr = new THREE.BufferAttribute(states, 4).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', position);
+    geo.setAttribute('state', stateAttr);
     ensureUVAttribute(geo);
 
     // Material
@@ -74,7 +55,7 @@ export function createSparkleTrail(): THREE.Points {
         size: 0.5,
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending
+        blending: THREE.AdditiveBlending,
     });
 
     const state = attribute('state', 'vec4');
@@ -108,7 +89,7 @@ export function createSparkleTrail(): THREE.Points {
     );
 
     // Apply displacement to the base position
-    mat.positionNode = positionLocal.add(driftUp).add(swirl);
+    mat.positionNode = positionGeometry.add(driftUp).add(swirl);
 
     // --- VISUALS ---
 
@@ -129,10 +110,10 @@ export function createSparkleTrail(): THREE.Points {
 
     // Color: Cycle Gold -> Pink -> Cyan based on age
     // PALETTE: Tuned colors for maximum candy vibe
-    const colorGold = color(0xFFD700);
-    const colorPink = color(0xFF69B4);
-    const colorCyan = color(0x00FFFF);
-    const colorHot = color(0xFF00AA); // Magenta (Hot Pink) for high speed
+    const colorGold = color(0xffd700);
+    const colorPink = color(0xff69b4);
+    const colorCyan = color(0x00ffff);
+    const colorHot = color(0xff00aa); // Magenta (Hot Pink) for high speed
 
     // Mix 1: Gold -> Pink (First half)
     const mix1 = mix(colorGold, colorPink, smoothstep(0.0, 0.5, lifeProgress));
@@ -156,99 +137,42 @@ export function createSparkleTrail(): THREE.Points {
     const points = new THREE.Points(geo, mat);
     points.frustumCulled = false;
 
-    // COMPUTE SHADER LOGIC
-    const uSpawnPos = uniform(new THREE.Vector3());
-    const uSpawnVel = uniform(new THREE.Vector3());
-    const uSpawnCount = uniform(0);
-    const uSpawnIndex = uniform(-1);
-    const uCurrentTime = uniform(0);
-
-    const updateTrailCompute = (Fn as any)((): void => {
-        // uint index against float uniforms: TSL converts, three's types do not.
-        const index = asNode<FloatNode>(instanceIndex);
-
-        const posNode = storage(positionBuffer, 'vec3', positionBuffer.count).element(index);
-        const stateNode = storage(stateBuffer, 'vec4', stateBuffer.count).element(index);
-        const offsetNode = storage(offsetBuffer, 'vec3', offsetBuffer.count).element(index);
-
-        const spawnCount = uSpawnCount.toVar();
-        const spawnIdx = uSpawnIndex.toVar();
-
-        // Handle wrapping logic manually in TSL since modulo operations can be tricky
-        // If the current particle index is within the range [spawnIdx, spawnIdx + spawnCount) (handling wrap around)
-
-        // Is this index one of the ones being spawned this frame?
-        const diff = index.sub(spawnIdx);
-        // Add TRAIL_SIZE to handle negative diffs, then modulo
-        const wrappedDiff = modFloat(diff.add(float(TRAIL_SIZE)), float(TRAIL_SIZE));
-
-        If(wrappedDiff.lessThan(spawnCount), () => {
-            // Spawn new particle!
-            posNode.assign(uSpawnPos.add(offsetNode));
-
-            // Random life between 0.8 and 1.4
-            // Since we can't easily do random in compute cleanly per-frame per-instance without state,
-            // we use the pre-generated random w component to vary the life
-            const randomLife = float(0.8).add(stateNode.w.mul(0.6));
-
-            // Speed is length of uSpawnVel
-            const speed = length(uSpawnVel);
-
-            // update state: x=birthTime, y=lifeSpan, z=spawnSpeed, w=keep existing random
-            stateNode.assign(vec4(uCurrentTime, randomLife, speed, stateNode.w));
-        });
-    });
-
-    const computeNode = (updateTrailCompute() as unknown as { compute: (n: number) => unknown }).compute(TRAIL_SIZE);
-
-    // Custom data for JS update loop
     points.userData = {
-        head: 0,
         isSparkleTrail: true,
-        bufferSize: TRAIL_SIZE,
-        computeNode: computeNode,
-        uSpawnPos: uSpawnPos,
-        uSpawnVel: uSpawnVel,
-        uSpawnCount: uSpawnCount,
-        uSpawnIndex: uSpawnIndex,
-        uCurrentTime: uCurrentTime,
-        uDeltaTime: null
-    } as SparkleTrailUserData;
+        ring: new SpawnRing(TRAIL_SIZE, [position, stateAttr]),
+    } satisfies SparkleTrailUserData;
 
     return points;
 }
 
-export function updateSparkleTrail(trail: THREE.Points, playerPos: THREE.Vector3, playerVel: THREE.Vector3, time: number, renderer: THREE.WebGLRenderer | any) {
+export function updateSparkleTrail(
+    trail: THREE.Points,
+    playerPos: THREE.Vector3,
+    playerVel: THREE.Vector3
+) {
     if (!trail || !trail.userData.isSparkleTrail) return;
 
-    const userData = trail.userData as SparkleTrailUserData;
-
-    // Always update current time for the compute shader to run properly over living particles
-    userData.uCurrentTime.value = time;
-
     const speed = playerVel.length();
+    if (speed < 0.5) return;
 
-    let spawnCount = 0;
-    if (speed >= 0.5) {
-        // Scale particle count by speed
-        // More particles for better trails, but ensure at least 1 when moving slow
-        spawnCount = Math.max(1, Math.min(Math.floor(speed / 1.5), 20));
+    const { ring } = trail.userData as SparkleTrailUserData;
+    const position = trail.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const state = trail.geometry.getAttribute('state') as THREE.BufferAttribute;
+    // The clock the material ages them by (it includes the time-of-day offset).
+    const now = uTime.value as number;
 
-        // Update uniforms for the compute shader to spawn new particles
-        userData.uSpawnPos.value.copy(playerPos);
-        userData.uSpawnVel.value.copy(playerVel);
-        userData.uSpawnCount.value = spawnCount;
-        userData.uSpawnIndex.value = userData.head;
-
-        // Advance head
-        userData.head = (userData.head + spawnCount) % userData.bufferSize;
-    } else {
-        // No spawning this frame
-        userData.uSpawnCount.value = 0;
-    }
-
-    // Execute the compute shader
-    if (renderer && renderer.compute && spawnCount > 0) {
-        if (getPlatformCapabilities().computeAvailable) { renderer.compute(userData.computeNode); }
+    // More particles for better trails, but ensure at least 1 when moving slow
+    const count = Math.max(1, Math.min(Math.floor(speed / 1.5), 20));
+    const first = ring.claim(count);
+    for (let i = 0; i < count; i++) {
+        const slot = (first + i) % ring.size;
+        position.setXYZ(
+            slot,
+            playerPos.x + (Math.random() - 0.5) * 0.6,
+            playerPos.y + 0.1 + Math.random() * 0.4,
+            playerPos.z + (Math.random() - 0.5) * 0.6
+        );
+        const life = 0.8 + Math.random() * 0.6;
+        state.setXYZW(slot, now, life, speed, Math.random());
     }
 }

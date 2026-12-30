@@ -7,9 +7,7 @@ import { disposeGardenLazy, updateGardenLazy } from '../audio/garden-lazy.ts';
 import { tickComputeOrchestrator } from '../compute/compute-orchestrator.ts';
 import { updateInstancedBatchers } from './batcher/instanced-batcher.ts';
 import { ensureHeroAnimationDemo, isHeroAnimationDemoEnabled } from '../debug/tools-stub.ts';
-import { updateDandelionSeeds } from '../foliage/dandelion-seeds.ts';
 import { setFireflyMeshesVisible } from '../foliage/firefly-registry.ts';
-import { updateImpacts } from '../foliage/impacts.ts';
 import { updateHeroAnimations } from '../systems/animation/clip-player.ts';
 import { updateBehaviorSystem } from '../systems/ecs/behaviors/index.ts';
 import { updateFaunaSystem } from '../systems/fauna/index.ts';
@@ -236,16 +234,6 @@ export const FRAME_SYSTEMS: readonly System[] = [
         phase: 'animate',
         enabled: hasVisuals,
         update: () => setFireflyMeshesVisible(_visuals!.isNightNow),
-    },
-    {
-        id: 'impacts',
-        phase: 'animate',
-        update: (ctx) => updateImpacts(rendererRef, skyTime(ctx)),
-    },
-    {
-        id: 'dandelion-seeds',
-        phase: 'animate',
-        update: () => updateDandelionSeeds(rendererRef),
     },
     {
         // One mixer tick for every registered rig. Runs after the simulate

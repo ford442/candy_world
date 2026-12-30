@@ -103,20 +103,22 @@ field-sized additive triangles. With compute off, a buffer also holds only what 
 For motion that is a function of time, use plain instanced attributes and `uTime`
 (`foliage/fireflies.ts`, checked by `npm run test:fireflies`).
 
-| Module                        | Storage read in its material         | On WebGL2                                                                                                                  |
-| ----------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `foliage/fireflies.ts`        | None (stateless)                     | **Safe**: the same vertex shader as WebGPU                                                                                 |
-| `foliage/pollen.ts`           | Plain buffers at `vertexIndex`       | **Replaced** by the compute system's CPU particles. Without `navigator.gpu` it draws itself: indexed correctly, motionless |
-| `foliage/aurora.ts`           | Instanced buffers at `instanceIndex` | **Hidden**: harmony orbs start at scale 0 and only compute grows them                                                      |
-| `foliage/impacts.ts`          | Instanced buffers at `instanceIndex` | **Hidden**: particles are spawned by compute                                                                               |
-| `foliage/dandelion-seeds.ts`  | Instanced buffers at `instanceIndex` | **Hidden**: seeds are spawned by compute                                                                                   |
-| `foliage/sparkle-trail.ts`    | None (storage in compute only)       | **Hidden**: particles are spawned by compute                                                                               |
-| `foliage/waterfalls.ts`       | Plain buffers at `instanceIndex`     | **Replaced** by `waterfall-batcher.ts` (nothing imports this file). It would fail like the fireflies did                   |
-| `systems/glitch-grenade.ts`   | None (reads plain attributes)        | **Safe**: CPU positions are uploaded every frame                                                                           |
-| `gameplay/rainbow-blaster.ts` | None (reads plain attributes)        | **Safe**: CPU positions are uploaded every frame                                                                           |
+For bursts, do the same with the spawn data (position, velocity, birth time) in those attributes:
+`SpawnRing` (`foliage/spawn-ring.ts`) hands out the slots and uploads only what changed. A compute
+pass that just copies spawn data on the GPU buys nothing and hides the effect here
+(`npm run test:webgl2-effects`).
 
-Bringing back the hidden effects is tracked in
-[#2255](https://github.com/ford442/candy_world/issues/2255).
+| Module                        | Storage read in its material     | On WebGL2                                                                                                                  |
+| ----------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `foliage/fireflies.ts`        | None (stateless)                 | **Safe**: the same vertex shader as WebGPU                                                                                 |
+| `foliage/pollen.ts`           | Plain buffers at `vertexIndex`   | **Replaced** by the compute system's CPU particles. Without `navigator.gpu` it draws itself: indexed correctly, motionless |
+| `foliage/aurora.ts`           | None (instance matrices)         | **Safe**: harmony orbs are simulated on the CPU, and added on every graphics tier (the aurora curtain is `high` only)      |
+| `foliage/impacts.ts`          | None (stateless)                 | **Safe**: spawn data comes from the CPU through `foliage/spawn-ring.ts`                                                    |
+| `foliage/dandelion-seeds.ts`  | None (stateless)                 | **Safe**: spawn data comes from the CPU through `foliage/spawn-ring.ts`                                                    |
+| `foliage/sparkle-trail.ts`    | None (stateless)                 | **Safe**: spawn data comes from the CPU through `foliage/spawn-ring.ts`                                                    |
+| `foliage/waterfalls.ts`       | Plain buffers at `instanceIndex` | **Replaced** by `waterfall-batcher.ts` (nothing imports this file). It would fail like the fireflies did                   |
+| `systems/glitch-grenade.ts`   | None (reads plain attributes)    | **Safe**: CPU positions are uploaded every frame                                                                           |
+| `gameplay/rainbow-blaster.ts` | None (reads plain attributes)    | **Safe**: CPU positions are uploaded every frame                                                                           |
 
 ## Debug helpers (WebGL2 only)
 

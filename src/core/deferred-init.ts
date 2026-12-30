@@ -114,17 +114,20 @@ export function initDeferredVisuals(): Promise<void> {
     if (deferredCaps.aurora && !aurora) {
         aurora = createAurora();
         sceneRef.add(aurora);
-        harmonyOrbSystem.addToScene(sceneRef); // Add Harmony Orbs
-        log.info('Deferred', 'Aurora & Systems initialized');
+        log.info('Deferred', 'Aurora initialized');
+    }
+
+    // On every tier, unlike the aurora curtain: orbs are a collectible, and
+    // WebGL2 always runs the low tier, which has no aurora.
+    if (!harmonyOrbSystem.mesh.parent) {
+        harmonyOrbSystem.addToScene(sceneRef);
     }
 
     // WebGPU HDR post uses rgba16float. Camera overlays that call
     // viewportSharedTexture() copy into a default rgba8unorm FramebufferTexture
     // and fail CopyTextureToTexture validation. Pulses live in the TSL post
     // graph instead; keep overlays on the GLSL node backend only.
-    const useViewportPulseOverlays = Boolean(
-        rendererRef && isWebGLNodeBackend(rendererRef)
-    );
+    const useViewportPulseOverlays = Boolean(rendererRef && isWebGLNodeBackend(rendererRef));
 
     if (deferredCaps.aurora && !chromaticPulse && useViewportPulseOverlays) {
         chromaticPulse = createChromaticPulse();
@@ -179,7 +182,9 @@ export function initDeferredVisuals(): Promise<void> {
         log.info('Deferred', 'Discovery Effect initialized');
 
         // Export to global for easy triggering from discovery-optimized.ts
-        (window as Window & { triggerDiscoveryEffect?: (position: THREE.Vector3) => void }).triggerDiscoveryEffect = (position: THREE.Vector3) => {
+        (
+            window as Window & { triggerDiscoveryEffect?: (position: THREE.Vector3) => void }
+        ).triggerDiscoveryEffect = (position: THREE.Vector3) => {
             if (discoveryEffect && discoveryEffect.trigger) {
                 // Ensure we use the current global shader time
                 discoveryEffect.trigger(position, uTime.value);

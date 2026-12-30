@@ -22,7 +22,7 @@ import { setRigidBodyPlayerProxy, updateRigidBodies } from '../systems/physics/r
 import { unlockSystem } from '../systems/unlocks.ts';
 import { profiler } from '../utils/profiler.ts';
 import { getSparkleTrail, getPlayerShieldMesh, setPlayerShieldMesh } from './deferred-init.ts';
-import { cameraRef, controlsRef, sceneRef, rendererRef, gameTime } from './game-loop-core.ts';
+import { cameraRef, controlsRef, sceneRef } from './game-loop-core.ts';
 import { keyStates } from './input/index.ts';
 import type { AudioFrame } from './scheduler/index.ts';
 
@@ -68,7 +68,7 @@ export function updatePlayerViewPhase(fixedAlpha: number, devOrbitActive: boolea
 
     const sparkleTrail = getSparkleTrail();
     if (sparkleTrail) {
-        updateSparkleTrail(sparkleTrail, renderPos, player.velocity, gameTime, rendererRef);
+        updateSparkleTrail(sparkleTrail, renderPos, player.velocity);
     }
 
     if (isGroundDebugEnabled()) {

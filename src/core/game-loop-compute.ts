@@ -1,4 +1,3 @@
-import { harmonyOrbSystem } from '../foliage/aurora.ts';
 import { windComputeSystem } from '../foliage/wind-compute.ts';
 import { computeFoliageObjects } from '../world/state.ts';
 import { rendererRef } from './game-loop-core.ts';
@@ -9,11 +8,9 @@ export function updateComputePhase() {
         try {
             const windComputeNode = windComputeSystem.getComputeNode();
             if (windComputeNode) {
-                if (getPlatformCapabilities().computeAvailable) { rendererRef.compute(windComputeNode); }
-            }
-
-            if (harmonyOrbSystem.computeNode) {
-                if (getPlatformCapabilities().computeAvailable) { rendererRef.compute(harmonyOrbSystem.computeNode); }
+                if (getPlatformCapabilities().computeAvailable) {
+                    rendererRef.compute(windComputeNode);
+                }
             }
 
             // ⚡ OPTIMIZATION: Bypassed checking the massive animatedFoliage array.
@@ -21,7 +18,9 @@ export function updateComputePhase() {
             for (const obj of computeFoliageObjects) {
                 if (obj.userData.computeNode) {
                     if (obj.userData.type === 'waterfall' || obj.userData.isPollen) {
-                        if (getPlatformCapabilities().computeAvailable) { rendererRef.compute(obj.userData.computeNode); }
+                        if (getPlatformCapabilities().computeAvailable) {
+                            rendererRef.compute(obj.userData.computeNode);
+                        }
                     }
                 }
             }
