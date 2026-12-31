@@ -6,7 +6,7 @@
  * `preloadGameplay()` starts the ability chunk.
  *
  * Call it with `void`, never `await`. `core/main.ts` runs `void runBootstrap()` on purpose:
- * awaiting a lazy chunk that imports `app` during bootstrap deadlocks the `weather` ↔ `app` cycle.
+ * a top-level await there deadlocks the `weather` ↔ `app` cycle.
  */
 
 let _load: Promise<void> | null = null;

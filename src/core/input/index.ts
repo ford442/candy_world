@@ -11,15 +11,8 @@ export type { KeyStates, InitInputResult } from './input-types.ts';
 export { formatSongTitle, filterValidMusicFiles } from './input-types.ts';
 
 // Sub-module exports (for advanced use cases)
-export {
-    initPlaylistManager,
-    togglePlaylist,
-    getIsPlaylistOpen,
-    renderPlaylist,
-    updateJukeboxButtonState,
-    handlePlaylistKeyDown,
-    initLegacyMusicUpload
-} from './playlist-manager.ts';
+export { togglePlaylist } from './playlist-lazy.ts';
+export { getIsPlaylistOpen } from './playlist-state.ts';
 
 export {
     initAudioControls,

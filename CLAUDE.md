@@ -427,7 +427,7 @@ Known-good builds are `stable-YYYY-MM-DD[-label]` tags + GitHub Releases + `http
 ### Key Metrics
 
 - Target: 60 FPS on WebGPU-capable hardware
-- Budget: `tools/build-optimizer/budgets.json` (`npm run budget:check`; `app` 850 KB, `vendor` 1.5 MB); Vite also warns above 500 KB per chunk
+- Budget: `tools/build-optimizer/budgets.json` (`npm run budget:check`; `app` 820 KB, `vendor` 1.5 MB); Vite also warns above 500 KB per chunk
 - Scene complexity: 30 trees, 20 mushrooms, 15 clouds (tunable via CONFIG)
 
 ### Optimization Techniques

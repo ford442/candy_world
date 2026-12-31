@@ -12,12 +12,8 @@ import { sceneRef } from '../../game-loop-core.ts';
 import { input } from '../actions/index.ts';
 import type { ActionId } from '../actions/index.ts';
 import { handleMuteKey, handleVolumeKey } from '../audio-controls.ts';
-import {
-    getIsPlaylistOpen,
-    togglePlaylist,
-    handlePlaylistKeyDown,
-    handlePlaylistKeyUp,
-} from '../playlist-manager.ts';
+import { handlePlaylistKeyDown, handlePlaylistKeyUp, togglePlaylist } from '../playlist-lazy.ts';
+import { getIsPlaylistOpen } from '../playlist-state.ts';
 import type { ButtonPressHandlers } from './button-press.ts';
 import {
     disableExploreMode,

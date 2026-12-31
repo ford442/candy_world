@@ -5,10 +5,9 @@
  * through the layer (localStorage) and are announced.
  */
 
+import { bindingLabel, formatSource } from '../core/input/actions/binding-labels.ts';
 import {
     activeGamepad,
-    bindingLabel,
-    formatSource,
     input,
     type BindingRow,
     type Device,
