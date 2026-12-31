@@ -52,7 +52,10 @@ export default defineConfig({
                     // first `B` press. The thin build-mode-lazy.ts stub stays in `app`.
                     if (
                         id.includes('three/examples/jsm/controls/TransformControls') ||
-                        id.includes('/src/systems/authoring/')
+                        id.includes('/src/systems/authoring/') ||
+                        // The gamepad's palette ring: only build mode opens it.
+                        id.includes('/src/ui/radial-palette.') ||
+                        id.endsWith('/src/core/input/actions/radial.ts')
                     ) {
                         return 'authoring';
                     }
@@ -73,9 +76,9 @@ export default defineConfig({
                     }
                     // NOTE: audio + boot UI modules stay in `app` (separate chunks caused
                     // Circular chunk: * ↔ app). The one remaining warning is weather ↔ app:
-                    // core/main.ts awaits runBootstrap() at top level, so a lazy chunk that
-                    // imports `app` and is awaited during bootstrap deadlocks. `weather` is
-                    // therefore a static dependency of `app`. See docs/APP_CHUNK_SPLIT.md.
+                    // the game loop and foliage import particles and compute statically. It is
+                    // safe because core/main.ts does not await runBootstrap() at top level;
+                    // with a top-level await there, boot deadlocks. See docs/APP_CHUNK_SPLIT.md.
                     // Run mode / platform capabilities (#1972): a leaf that `weather`
                     // calls during its own evaluation, i.e. before `app` has run. In
                     // `app` its module state would still be in TDZ at that point.
@@ -122,19 +125,38 @@ export default defineConfig({
                     if (
                         (id.includes('/src/ui/save-menu/') && !id.endsWith('/save-menu/lazy.ts')) ||
                         id.includes('/src/systems/save-system/') ||
+                        // The per-entity record. Every importer is lazy (this chunk, build
+                        // mode, the garden, the composer, map export, debug placement).
+                        id.includes('/src/systems/entity-snapshot/') ||
+                        id.endsWith('/src/world/map-entity-record.ts') ||
                         (id.includes('/src/world/document/') && !id.endsWith('/document/lazy.ts'))
                     ) {
                         return 'save-ui';
                     }
                     // Accessibility settings DOM (lazy-loaded menu)
                     // input-controls-section.ts is the menu's "Controls" section; only
-                    // accessibility-menu-rendering.ts imports it.
+                    // accessibility-menu-rendering.ts imports it. binding-labels.ts is
+                    // the key and button names it shows.
                     if (
                         (id.includes('/src/ui/accessibility-menu') &&
                             !id.endsWith('/accessibility-menu-lazy.ts')) ||
-                        id.endsWith('/src/ui/input-controls-section.ts')
+                        id.endsWith('/src/ui/input-controls-section.ts') ||
+                        id.endsWith('/src/core/input/actions/binding-labels.ts')
                     ) {
                         return 'accessibility-ui';
+                    }
+                    // Jukebox: loaded by playlist-lazy.ts when the player opens it or adds
+                    // a music file. That stub and playlist-state.ts stay in `app`.
+                    if (
+                        id.endsWith('/src/core/input/playlist-manager.ts') ||
+                        id.endsWith('/src/core/input/playlist-ui.ts') ||
+                        id.endsWith('/src/core/input/playlist-events.ts')
+                    ) {
+                        return 'playlist';
+                    }
+                    // Joystick and touch buttons (and their CSS): loaded on the first touch.
+                    if (id.includes('/src/ui/touch-controls.')) {
+                        return 'touch-controls';
                     }
                     // Dev cloud placement tool (lazy stub stays in app)
                     if (id.includes('/src/world/cloud-placer.ts')) {
@@ -167,10 +189,13 @@ export default defineConfig({
                     // Experimental soft-body solver: only the (lazy) demo imports
                     // it, so it rides the debug chunk rather than adding dead
                     // weight to `app`. Move it out if a real system adopts it.
-                    // Same for the systems telemetry table (debug panel only) and
-                    // the hero rig loader (hero animation demo only).
+                    // Same for the joints (physics sandbox only), the systems telemetry
+                    // table (debug panel only) and the hero clip player with its rig
+                    // loader (hero animation demo only).
                     if (
                         id.includes('/src/systems/physics/soft-body.ts') ||
+                        id.includes('/src/systems/physics/joint') ||
+                        id.includes('/src/systems/animation/clip-player.ts') ||
                         id.includes('/src/systems/performance-budget/systems-telemetry.ts') ||
                         id.includes('/src/systems/animation/hero-rig-loader.ts')
                     ) {
@@ -342,10 +367,13 @@ export default defineConfig({
                     if (id.includes('/src/audio/worklet/')) {
                         return 'garden-audio';
                     }
-                    // Generative soundtrack engine (not music-mode.ts resolver)
+                    // Generative soundtrack engine, not the two modules boot imports: the
+                    // music-mode.ts resolver and autostart.ts, which waits for the first
+                    // gesture. Either one in here makes the whole engine a boot download.
                     if (
                         id.includes('/src/audio/generative/') &&
-                        !id.endsWith('/generative/music-mode.ts')
+                        !id.endsWith('/generative/music-mode.ts') &&
+                        !id.endsWith('/generative/autostart.ts')
                     ) {
                         return 'generative-music';
                     }

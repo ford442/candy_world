@@ -8,7 +8,7 @@ import {
     setIsPlaylistOpen,
     getReleaseJukeboxFocus,
     setReleaseJukeboxFocus,
-} from '../playlist-manager.ts';
+} from '../playlist-state.ts';
 import {
     disableExploreMode,
     isInteractiveTarget,

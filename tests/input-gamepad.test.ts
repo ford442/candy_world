@@ -9,7 +9,7 @@
  */
 
 import { ActionLayer, type PersistedInput } from '../src/core/input/actions/action-layer.ts';
-import { formatSource } from '../src/core/input/actions/bindings.ts';
+import { formatSource } from '../src/core/input/actions/binding-labels.ts';
 import { bindInputFrame, updateInputActions } from '../src/core/input/actions/frame.ts';
 import {
     applyLookCurve,

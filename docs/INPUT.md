@@ -12,7 +12,8 @@ The layer is `src/core/input/actions/`:
 | File                                                                                  | What it holds                                                            |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | `types.ts`                                                                            | `ActionId` (every action), `Binding`, `ActionState`, `InputContextId`    |
-| `bindings.ts`                                                                         | The default bindings per context, labels, `formatSource()` for prompts   |
+| `bindings.ts`                                                                         | The default bindings per context                                         |
+| `binding-labels.ts`                                                                   | Action, key and button names, `formatSource()`; ships in the lazy `accessibility-ui` chunk, so import it from lazy UI only |
 | `action-layer.ts`                                                                     | `ActionLayer`: routing, sampling, listeners, settings, rebinding. No DOM |
 | `keyboard-mouse.ts`                                                                   | The browser device: DOM events → sources                                 |
 | `gamepad.ts`                                                                          | The gamepad device: `getGamepads()` polled per frame → sources           |
@@ -136,7 +137,7 @@ last sample is pressed for one frame.
 ## Adding an action or a binding
 
 1. Add the id to `ACTION_IDS` in `types.ts`, and a label to `ACTION_LABELS` in
-   `bindings.ts` if players can rebind it.
+   `binding-labels.ts` if players can rebind it.
 2. Bind it in the right context in `bindings.ts`, for example
    `key('my.action', 'KeyK', { mods: {} })`. Sources are `key:<code>` (the
    `KeyboardEvent.code`), `mouse:<button>`, `mouse:move`, `wheel:up` /

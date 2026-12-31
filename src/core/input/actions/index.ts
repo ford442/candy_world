@@ -42,9 +42,6 @@ export const gamepadHaptics = new BeatHaptics(input, () => _gamepad?.pads() ?? [
 
 export { ActionLayer, CONTEXT_PRIORITY, type BindingRow } from './action-layer.ts';
 export {
-    ACTION_LABELS,
-    bindingLabel,
-    formatSource,
     isRebindableSource,
     sourceDevice,
     type PadStyle,

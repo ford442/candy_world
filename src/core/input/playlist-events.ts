@@ -187,86 +187,73 @@ export function handlePlaylistKeyUp(event: KeyboardEvent): boolean {
 }
 
 /**
- * Handle legacy music upload (main menu compatibility)
+ * Queue the files picked with the start screen's upload button.
  */
-export function initLegacyMusicUpload(audioSystem: AudioSystem): void {
-    const musicUpload = document.getElementById('musicUpload') as HTMLInputElement | null;
+export function handleLegacyMusicUpload(audioSystem: AudioSystem, input: HTMLInputElement): void {
     const musicUploadBtn = document.getElementById('musicUploadBtn');
+    const files = input.files;
+    if (files && files.length > 0) {
+        if (musicUploadBtn) {
+            musicUploadBtn.setAttribute('aria-busy', 'true');
+            musicUploadBtn.setAttribute('aria-disabled', 'true');
 
-    if (musicUploadBtn && musicUpload) {
-        musicUploadBtn.addEventListener('click', () => {
-            musicUpload.click();
-        });
-    }
+            // Hide existing decorative icons, but preserve keyboard badges
+            const firstIcon = musicUploadBtn.querySelector('.icon-music, .icon-upload, [class^="icon-"]') as HTMLElement;
+            if (firstIcon) firstIcon.style.display = 'none';
 
-    if (musicUpload) {
-        musicUpload.addEventListener('change', (event: Event) => {
-            const target = event.target as HTMLInputElement;
-            const files = target.files;
-            if (files && files.length > 0) {
-                if (musicUploadBtn) {
-                    musicUploadBtn.setAttribute('aria-busy', 'true');
-                    musicUploadBtn.setAttribute('aria-disabled', 'true');
+            // Prepend spinner
+            const spinner = document.createElement('span');
+            spinner.className = 'spinner temp-spinner';
+            spinner.setAttribute('aria-hidden', 'true');
+            spinner.style.marginRight = '6px';
+            musicUploadBtn.insertBefore(spinner, musicUploadBtn.firstChild);
+        }
 
-                    // Hide existing decorative icons, but preserve keyboard badges
-                    const firstIcon = musicUploadBtn.querySelector('.icon-music, .icon-upload, [class^="icon-"]') as HTMLElement;
-                    if (firstIcon) firstIcon.style.display = 'none';
+        // Brief delay for satisfying UX feedback
+        setTimeout(() => {
+            const { validFiles, invalidFiles } = filterValidMusicFiles(files);
 
-                    // Prepend spinner
-                    const spinner = document.createElement('span');
-                    spinner.className = 'spinner temp-spinner';
-                    spinner.setAttribute('aria-hidden', 'true');
-                    spinner.style.marginRight = '6px';
-                    musicUploadBtn.insertBefore(spinner, musicUploadBtn.firstChild);
-                }
+            if (validFiles.length > 0) {
+                audioSystem.addToQueue(validFiles);
 
-                // Brief delay for satisfying UX feedback
-                setTimeout(() => {
-                    const { validFiles, invalidFiles } = filterValidMusicFiles(files);
-
-                    if (validFiles.length > 0) {
-                        audioSystem.addToQueue(validFiles);
-
-                        if (invalidFiles.length > 0) {
-                            const msg = `Added ${validFiles.length} song${validFiles.length > 1 ? 's' : ''}. (${invalidFiles.length} ignored)`;
-                            showToast(msg, '⚠️');
-                            announce(msg, 'polite');
-                        } else {
-                            const msg = `Added ${validFiles.length} Song${validFiles.length > 1 ? 's' : ''}! 🎶`;
-                            showToast(msg, '📂');
-                            if (validFiles.length === 1) {
-                                announce(
-                                    `Song '${validFiles[0].name}' has been added and is ready to play.`,
-                                    'polite'
-                                );
-                            } else {
-                                announce(
-                                    `Added ${validFiles.length} songs to the playlist.`,
-                                    'polite'
-                                );
-                            }
-                        }
+                if (invalidFiles.length > 0) {
+                    const msg = `Added ${validFiles.length} song${validFiles.length > 1 ? 's' : ''}. (${invalidFiles.length} ignored)`;
+                    showToast(msg, '⚠️');
+                    announce(msg, 'polite');
+                } else {
+                    const msg = `Added ${validFiles.length} Song${validFiles.length > 1 ? 's' : ''}! 🎶`;
+                    showToast(msg, '📂');
+                    if (validFiles.length === 1) {
+                        announce(
+                            `Song '${validFiles[0].name}' has been added and is ready to play.`,
+                            'polite'
+                        );
                     } else {
-                        // All files were invalid
-                        showToast('❌ Only .mod, .xm, .it, .s3m allowed!', '🚫');
-                        announce('Failed to add songs, invalid format.', 'polite');
+                        announce(
+                            `Added ${validFiles.length} songs to the playlist.`,
+                            'polite'
+                        );
                     }
-
-                    if (musicUploadBtn) {
-                        musicUploadBtn.removeAttribute('aria-busy');
-                        musicUploadBtn.removeAttribute('aria-disabled');
-
-                        const spinner = musicUploadBtn.querySelector('.temp-spinner');
-                        if (spinner) spinner.remove();
-
-                        const firstIcon = musicUploadBtn.querySelector('.icon-music, .icon-upload, [class^="icon-"]') as HTMLElement;
-                        if (firstIcon) firstIcon.style.display = '';
-                    }
-                    target.value = '';
-                }, 500);
+                }
             } else {
-                target.value = '';
+                // All files were invalid
+                showToast('❌ Only .mod, .xm, .it, .s3m allowed!', '🚫');
+                announce('Failed to add songs, invalid format.', 'polite');
             }
-        });
+
+            if (musicUploadBtn) {
+                musicUploadBtn.removeAttribute('aria-busy');
+                musicUploadBtn.removeAttribute('aria-disabled');
+
+                const spinner = musicUploadBtn.querySelector('.temp-spinner');
+                if (spinner) spinner.remove();
+
+                const firstIcon = musicUploadBtn.querySelector('.icon-music, .icon-upload, [class^="icon-"]') as HTMLElement;
+                if (firstIcon) firstIcon.style.display = '';
+            }
+            input.value = '';
+        }, 500);
+    } else {
+        input.value = '';
     }
 }

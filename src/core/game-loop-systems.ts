@@ -8,7 +8,7 @@ import { tickComputeOrchestrator } from '../compute/compute-orchestrator.ts';
 import { updateInstancedBatchers } from './batcher/instanced-batcher.ts';
 import { ensureHeroAnimationDemo, isHeroAnimationDemoEnabled } from '../debug/tools-stub.ts';
 import { setFireflyMeshesVisible } from '../foliage/firefly-registry.ts';
-import { updateHeroAnimations } from '../systems/animation/clip-player.ts';
+import { updateHeroAnimations } from '../systems/animation/hero-rig-registry.ts';
 import { updateBehaviorSystem } from '../systems/ecs/behaviors/index.ts';
 import { updateFaunaSystem } from '../systems/fauna/index.ts';
 import { initLivingScore, updateLivingScore } from '../systems/living-score.ts';

@@ -20,6 +20,7 @@
  */
 
 import * as THREE from 'three';
+import { heroRigs } from './hero-rig-registry.ts';
 
 /**
  * Budget guard for the hero/batch split. Eight rigs is roughly the point where
@@ -200,43 +201,43 @@ export class HeroRig {
 }
 
 // --- Registry ---------------------------------------------------------------
-// Module-level so any system can reach a rig by name without threading a
-// reference through init order (the fauna system, interaction, save restore).
+// The map and the per-frame update live in hero-rig-registry.ts, which the game
+// loop imports; this module stays out of the boot chunk.
 
-const _rigs = new Map<string, HeroRig>();
+export { updateHeroAnimations } from './hero-rig-registry.ts';
 
 /**
  * Register a rig under `options.name`. Re-registering a name disposes the old
  * rig first, so hot-reload and re-spawn paths stay leak-free.
  */
 export function registerHeroRig(options: HeroRigOptions): HeroRig {
-    const existing = _rigs.get(options.name);
+    const existing = heroRigs.get(options.name);
     if (existing) existing.dispose();
 
-    if (!existing && _rigs.size >= MAX_HERO_RIGS) {
+    if (!existing && heroRigs.size >= MAX_HERO_RIGS) {
         // Not fatal — a demo scene may legitimately exceed it — but loud, since
         // the usual cause is instanced content taking the hero path.
         console.warn(
-            `[hero-anim] ${_rigs.size} rigs registered (cap ${MAX_HERO_RIGS}). ` +
+            `[hero-anim] ${heroRigs.size} rigs registered (cap ${MAX_HERO_RIGS}). ` +
                 `Instanced content belongs on the batch/pose path, not a mixer per instance.`
         );
     }
 
     const rig = new HeroRig(options);
-    _rigs.set(options.name, rig);
+    heroRigs.set(options.name, rig);
     return rig;
 }
 
 export function getHeroRig(name: string): HeroRig | null {
-    return _rigs.get(name) ?? null;
+    return heroRigs.get(name) ?? null;
 }
 
 export function heroRigCount(): number {
-    return _rigs.size;
+    return heroRigs.size;
 }
 
 export function heroRigNames(): string[] {
-    return [..._rigs.keys()];
+    return [...heroRigs.keys()];
 }
 
 /**
@@ -245,31 +246,22 @@ export function heroRigNames(): string[] {
  * the asset has finished streaming in.
  */
 export function playHeroClip(rig: string, clip: string, options?: HeroClipOptions): boolean {
-    return _rigs.get(rig)?.play(clip, options) ?? false;
+    return heroRigs.get(rig)?.play(clip, options) ?? false;
 }
 
 export function stopHeroClip(rig: string, fade?: number): void {
-    _rigs.get(rig)?.stop(fade);
+    heroRigs.get(rig)?.stop(fade);
 }
 
 export function unregisterHeroRig(name: string): void {
-    const rig = _rigs.get(name);
+    const rig = heroRigs.get(name);
     if (!rig) return;
     rig.dispose();
-    _rigs.delete(name);
-}
-
-/**
- * Advance every registered rig. One call per frame from the game loop; this is
- * the *only* animation hook the loop needs to know about.
- */
-export function updateHeroAnimations(dt: number): void {
-    if (_rigs.size === 0) return;
-    for (const rig of _rigs.values()) rig.update(dt);
+    heroRigs.delete(name);
 }
 
 /** Tear down every rig — scene teardown / test isolation. */
 export function disposeHeroAnimations(): void {
-    for (const rig of _rigs.values()) rig.dispose();
-    _rigs.clear();
+    for (const rig of heroRigs.values()) rig.dispose();
+    heroRigs.clear();
 }

@@ -8,6 +8,10 @@
  * code. Dynamic `import()` edges are not followed: that is how `app` reaches
  * `net` (a `?world=` link, the Worlds panel, `?presence=1`).
  *
+ * The same walk holds the other on-demand chunks (LAZY_CHUNKS) off the boot path:
+ * one static import, or a chunk rule that matches one boot module too many, is
+ * enough to download a whole chunk at page load without changing any other number.
+ *
  * Run after `vite build`: npm run check:net-chunk
  */
 
@@ -26,6 +30,23 @@ if (!fs.existsSync(indexHtml)) {
     );
     process.exit(1);
 }
+
+/** Chunks nothing at page load may import statically (docs/APP_CHUNK_SPLIT.md). */
+const LAZY_CHUNKS = [
+    'net',
+    'snowball',
+    'generative-music',
+    'garden-audio',
+    'garden',
+    'playlist',
+    'touch-controls',
+    'accessibility-ui',
+    'authoring',
+    'save-ui',
+    'debug',
+];
+/** `chunks/<name>-<8 char hash>.js` → name. */
+const chunkName = (rel) => rel.match(/^chunks\/(.+)-[\w-]{8}\.js$/)?.[1];
 
 /** Markers of supabase-js in minified output: the Realtime join event and the client's headers. */
 const SUPABASE_MARKERS = ['phx_join', 'X-Client-Info', 'supabase-js'];
@@ -51,30 +72,27 @@ while (queue.length > 0) {
 const problems = [];
 for (const file of seen) {
     const rel = path.relative(dist, file);
-    if (/(^|\/)net-[^/]*\.js$/.test(rel)) problems.push(`${rel} is the net chunk`);
-    // Snowball fight mode (#2209) loads from its menu button or a `?snow=` link only.
-    if (/(^|\/)snowball-[^/]*\.js$/.test(rel)) problems.push(`${rel} is the snowball chunk`);
+    const name = chunkName(rel);
+    if (LAZY_CHUNKS.includes(name)) problems.push(`${rel} is the lazy ${name} chunk`);
     const code = fs.readFileSync(file, 'utf8');
     const marker = SUPABASE_MARKERS.find((m) => code.includes(m));
     if (marker) problems.push(`${rel} contains supabase-js ("${marker}")`);
 }
 
-const netChunks = fs.readdirSync(path.join(dist, 'chunks')).filter((f) => /^net-.*\.js$/.test(f));
-if (netChunks.length === 0)
-    problems.push('no net chunk was built (is the manualChunks rule gone?)');
-
-const snowChunks = fs
-    .readdirSync(path.join(dist, 'chunks'))
-    .filter((f) => /^snowball-.*\.js$/.test(f));
-if (snowChunks.length === 0)
-    problems.push('no snowball chunk was built (is the manualChunks rule gone?)');
+const built = new Set(
+    fs.readdirSync(path.join(dist, 'chunks')).map((f) => chunkName(`chunks/${f}`))
+);
+for (const name of LAZY_CHUNKS) {
+    if (!built.has(name))
+        problems.push(`no ${name} chunk was built (is the manualChunks rule gone?)`);
+}
 
 if (problems.length > 0) {
     console.error(
-        `❌ [${TAG}] Single-player boot reaches networking code:\n   ${problems.join('\n   ')}`
+        `❌ [${TAG}] Page load reaches code that must stay lazy:\n   ${problems.join('\n   ')}`
     );
     process.exit(1);
 }
 console.log(
-    `✅ [${TAG}] ${seen.size} boot modules; none is ${[...netChunks, ...snowChunks].join(', ')} or contains supabase-js.`
+    `✅ [${TAG}] ${seen.size} boot modules; none is a lazy chunk (${LAZY_CHUNKS.join(', ')}) or contains supabase-js.`
 );

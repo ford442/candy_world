@@ -54,24 +54,6 @@ export {
 
 export type { RigidBodyDesc, RigidBodyHandle, RigidBodyShape } from './rigid-body-types.ts';
 
-// Joints (fixed / hinge / spring constraints on top of the rigid-body layer)
-export {
-    initJoints,
-    isJointWasmActive,
-    createFixed,
-    createHinge,
-    createSpring,
-    destroyJoint,
-    clearJoints,
-    setJointSoftness,
-    getJointError,
-    getJointPool,
-    getJointCount,
-    getJointHighWater,
-    jointAnchorWorld,
-    JOINT_TYPE,
-    MAX_JOINTS,
-    SPRING_RANGE,
-} from './joints.ts';
-
+// Joints (`joints.ts`) are not re-exported: only the debug physics sandbox uses them, so they ship
+// in the lazy `debug` chunk (`vite.config.js`). Move that rule before a game system imports them.
 export type { JointEnd, JointHandle, JointType, Vec3Like } from './joint-types.ts';

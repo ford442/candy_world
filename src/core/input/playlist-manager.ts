@@ -1,6 +1,9 @@
 /**
  * Playlist Manager Module (Coordinator)
  * Orchestrates playlist initialization and holds shared state.
+ *
+ * Lives in the lazy `playlist` chunk with playlist-ui.ts and playlist-events.ts.
+ * Boot code goes through playlist-lazy.ts, never through this module.
  */
 
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -16,10 +19,9 @@ import { renderPlaylist, updateJukeboxButtonState } from './playlist-ui.ts';
 
 const _state = getPlaylistManagerState();
 
-export { getPlaylistManagerState };
-
 /**
- * Initialize playlist manager
+ * Initialize playlist manager. playlist-lazy.ts calls it once, when the chunk
+ * loads; it catches up with music that is already queued or playing.
  */
 export function initPlaylistManager(
     audioSystem: AudioSystem,
@@ -128,12 +130,7 @@ export function initPlaylistManager(
         });
     }
 
-    if (_state.openJukeboxBtn) {
-        _state.openJukeboxBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            togglePlaylist();
-        });
-    }
+    // openJukeboxBtn's click handler is in playlist-lazy.ts: it is what loads this chunk.
 
     // 🎨 Palette: Improve Drag & Drop Feedback in Jukebox
     if (_state.playlistOverlay) {
@@ -198,43 +195,6 @@ export function initPlaylistManager(
             }
         });
     }
-}
-
-/**
- * Check if playlist is currently open
- */
-export function getIsPlaylistOpen(): boolean {
-    return _state.isPlaylistOpen;
-}
-
-/**
- * Set the playlist open state (used by main input for forced closes)
- */
-export function setIsPlaylistOpen(value: boolean): void {
-    _state.isPlaylistOpen = value;
-}
-
-/**
- * Close playlist and release focus (for cleanup)
- */
-export function closePlaylist(): void {
-    if (_state.isPlaylistOpen) {
-        togglePlaylist();
-    }
-}
-
-/**
- * Get the focus release function for cleanup
- */
-export function getReleaseJukeboxFocus(): (() => void) | null {
-    return _state.releaseJukeboxFocus;
-}
-
-/**
- * Set the focus release function
- */
-export function setReleaseJukeboxFocus(fn: (() => void) | null): void {
-    _state.releaseJukeboxFocus = fn;
 }
 
 /**
@@ -372,32 +332,9 @@ export function togglePlaylist(): void {
 
 setPlaylistToggle(togglePlaylist);
 
-/**
- * Get the "wasPausedBeforePlaylist" state for context restoration
- */
-export function getWasPausedBeforePlaylist(): boolean {
-    return _state.wasPausedBeforePlaylist;
-}
-
-/**
- * Set the "wasPausedBeforePlaylist" state
- */
-export function setWasPausedBeforePlaylist(value: boolean): void {
-    _state.wasPausedBeforePlaylist = value;
-}
-
-/**
- * Get the last focused element before opening playlist
- */
-export function getLastFocusedElement(): Element | null {
-    return _state.lastFocusedElement;
-}
-
-// Re-export everything else for backward compatibility with consumer modules
-export { renderPlaylist, updateJukeboxButtonState } from './playlist-ui.ts';
+// The rest of what playlist-lazy.ts calls
 export {
-    handlePlaylistUpload,
+    handleLegacyMusicUpload,
     handlePlaylistKeyDown,
     handlePlaylistKeyUp,
-    initLegacyMusicUpload,
 } from './playlist-events.ts';

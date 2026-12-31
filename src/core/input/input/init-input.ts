@@ -16,11 +16,8 @@ import { attachKeyboardMouse } from '../actions/keyboard-mouse.ts';
 import { attachTouch } from '../actions/touch.ts';
 import { initAudioControls } from '../audio-controls.ts';
 import type { InitInputResult } from '../input-types.ts';
-import {
-    getIsPlaylistOpen,
-    initPlaylistManager,
-    initLegacyMusicUpload,
-} from '../playlist-manager.ts';
+import { initPlaylist } from '../playlist-lazy.ts';
+import { getIsPlaylistOpen } from '../playlist-state.ts';
 import { createButtonPressHandlers } from './button-press.ts';
 import { setupDragDrop } from './drag-drop.ts';
 import { setupExploreToggle } from './explore-toggle.ts';
@@ -73,9 +70,8 @@ export function initInput(
 
     (window as Window & { __inputSession?: InputSession }).__inputSession = session;
 
-    initPlaylistManager(audioSystem, controls, session.instructions);
+    initPlaylist(audioSystem, controls, session.instructions);
     initAudioControls(audioSystem);
-    initLegacyMusicUpload(audioSystem);
 
     const onBodyClick = setupPointerLock(session);
 
@@ -98,9 +94,14 @@ export function initInput(
         document.body.classList.toggle('touch-input', device === 'touch');
         if (device !== 'touch' || touchOverlay || overlayLoading) return;
         overlayLoading = true;
-        void import('../../../ui/touch-controls.ts').then((m) => {
-            touchOverlay = m.mountTouchControls(touch.device);
-        });
+        import('../../../ui/touch-controls.ts')
+            .then((m) => {
+                touchOverlay = m.mountTouchControls(touch.device);
+            })
+            .catch((err: unknown) => {
+                overlayLoading = false; // the next switch to touch tries again
+                console.warn('[input] Could not load the touch overlay:', err);
+            });
     });
     // Beat haptics keep their own beat detector on the same audio (one rumble
     // slot per beat) and read the kick each frame, only while a pad is
