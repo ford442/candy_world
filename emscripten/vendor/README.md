@@ -1,8 +1,5 @@
-# Vendored OpenMP for Emscripten builds
+# Vendored OpenMP (unused)
 
-`libomp.a` is a prebuilt LLVM OpenMP static archive for the wasm32 Emscripten
-target. `emscripten/build.sh` links it via `-L$SCRIPT_DIR/vendor -lomp`.
-
-Kept tracked (with a `.gitignore` exception for `!emscripten/vendor/libomp.a`)
-because the archive is not currently regenerated from the toolchain in CI.
-See `docs/archive/libomp.md`.
+`libomp.a` is a prebuilt LLVM OpenMP archive for an older Emscripten. Nothing
+links it: since emsdk 7.0.5, `-fopenmp` in `emscripten/build.sh` links the
+OpenMP runtime emsdk ships. See `docs/NATIVE_LAYER.md` ("Toolchain").

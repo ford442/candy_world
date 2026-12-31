@@ -396,7 +396,7 @@ void updateCpuParticlesWASM(
     if (deltaTime > 0.1f) deltaTime = 0.1f;
 
     // One pointer to the inputs instead of ~27 captured variables: libomp's
-    // generic microtask invoker takes at most 15 and calls exit() past that
+    // generic microtask invoker takes at most 32 and calls exit() past that
     // (docs/NATIVE_LAYER.md, tests/native-omp-regions).
     struct CpuParticleArgs {
         float* positions; float* velocities; float* lives;

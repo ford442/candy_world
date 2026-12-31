@@ -12,7 +12,7 @@
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
-#include "omp.h"
+#include <omp.h>
 #include <wasm_simd128.h>
 
 extern "C" {
@@ -40,7 +40,7 @@ void batchUpdateLodFactors_c(
     int* statsOut // Array of 6 ints: [hero, mid, far, culled, blendBand, total]
 ) {
     // Read-only inputs go to the parallel region as one pointer: libomp's
-    // generic microtask invoker takes at most 15 captured arguments and calls
+    // generic microtask invoker takes at most 32 captured arguments and calls
     // exit() past that (docs/NATIVE_LAYER.md, tests/native-omp-regions).
     struct LodParams {
         float camX, camY, camZ;

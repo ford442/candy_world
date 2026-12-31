@@ -73,9 +73,12 @@ DSP_COMPILE_FLAGS="-O2 -flto -std=c++17 -fno-exceptions -fno-rtti -msimd128"
 # 2MB memory (every buffer is static; ~0.9MB of it is data) and a 64KB stack
 # (nothing recurses; the biggest frame is the 8KB due-event buffer, which is
 # static too). ERROR_ON_UNDEFINED_SYMBOLS=1: an import would make the module
-# unloadable in the worklet, so it is a link error here.
+# unloadable in the worklet, so it is a link error here. SUPPORT_LONGJMP=0:
+# nothing uses setjmp, and since emsdk 7 the default exports setThrew, which is
+# not part of the dsp_* ABI.
 DSP_LINK_FLAGS="-O2 -flto -msimd128 --no-entry -s STANDALONE_WASM=1 -s FILESYSTEM=0 \
--s ALLOW_MEMORY_GROWTH=0 -s INITIAL_MEMORY=2MB -s STACK_SIZE=64KB -s ERROR_ON_UNDEFINED_SYMBOLS=1"
+-s ALLOW_MEMORY_GROWTH=0 -s INITIAL_MEMORY=2MB -s STACK_SIZE=64KB -s ERROR_ON_UNDEFINED_SYMBOLS=1 \
+-s SUPPORT_LONGJMP=0"
 
 rm -f "$OUTPUT_WASM"
 mkdir -p "$(dirname "$OUTPUT_WASM")"
