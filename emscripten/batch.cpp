@@ -1,6 +1,6 @@
 #include <emscripten.h>
 #include <cmath>
-#include "omp.h"
+#include <omp.h>
 
 extern "C" {
 

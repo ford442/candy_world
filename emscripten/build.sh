@@ -327,7 +327,12 @@ echo "[INFO] Generated $EXPORTS_FILE with $(wc -l < "$EXPORTS_FILE") functions"
 # numeric agreement to |Δ| <= 1e-5, which -ffast-math's reassociation can
 # violate in a compiler-version-dependent way.
 PTHREAD_POOL_SIZE=4
-COMPILE_FLAGS="-O2 -flto -fno-exceptions -msimd128 -fno-rtti -funroll-loops -fopenmp -pthread -matomics -DCANDY_PTHREAD_POOL_SIZE=$PTHREAD_POOL_SIZE -I."
+# NDEBUG (release only): since emsdk 7 libc++ routes its internal failures
+# (std::vector length errors, ...) through __libcpp_verbose_abort unless NDEBUG
+# is defined, which links vfprintf and stdio: +10KB on candy_native_st.wasm.
+# With NDEBUG they are a plain abort(), as before. No emscripten/*.cpp uses assert().
+if [ "$CANDY_DEBUG" = "1" ]; then NDEBUG_FLAG=""; else NDEBUG_FLAG="-DNDEBUG"; fi
+COMPILE_FLAGS="-O2 -flto -fno-exceptions -msimd128 -fno-rtti -funroll-loops $NDEBUG_FLAG -fopenmp -pthread -matomics -DCANDY_PTHREAD_POOL_SIZE=$PTHREAD_POOL_SIZE -I."
 
 # Runtime methods JS needs on Module. HEAP8/HEAPU8/HEAP32/HEAPF32 must be listed
 # or Module.HEAPF32 is undefined (and every `em.HEAPF32.set(...)` throws);
@@ -344,6 +349,10 @@ RUNTIME_METHODS='["ccall","cwrap","wasmMemory","HEAP8","HEAPU8","HEAP32","HEAPF3
 #   default attributes inherit it (DEFAULT_PTHREAD_STACK_SIZE follows STACK_SIZE).
 # - no WASM_BIGINT=0: no export takes or returns i64, and BigInt is the default
 # - no -lembind: nothing uses EMSCRIPTEN_BINDINGS
+# - fopenmp: links the OpenMP runtime emsdk ships (libopenmp, built from source
+#   by emcc for this exact toolchain). No -lomp: a prebuilt archive holds objects
+#   compiled against another version's libc and pthread structs, and Emscripten
+#   keeps no ABI between versions.
 # - ALLOW_MEMORY_GROWTH=1: Allow dynamic memory allocation
 # - MODULARIZE=1: Generate ES6 module for clean importing
 # - EXPORT_ES6=1: Use ES6 export syntax
@@ -352,7 +361,7 @@ RUNTIME_METHODS='["ccall","cwrap","wasmMemory","HEAP8","HEAPU8","HEAP32","HEAPF3
 # - MINIFY_WASM_IMPORTS_AND_EXPORTS / MINIFY_WASM_EXPORT_NAMES are *internal*
 #   Emscripten settings (src/settings_internal.js). Passing either with -s makes
 #   emcc exit with "is an internal setting and cannot be set from command line"
-#   (verified against emsdk 4.0.10, pinned in .emsdk-version).
+#   (verified against emsdk 7.0.5, pinned in .emsdk-version).
 # - At -O2 with ASSERTIONS=0, emcc minifies wasm import/export names and the
 #   generated candy_native*.js glue maps them back, so Module._<name> keeps the
 #   C name. wasm-loader-core.ts / wasm-orchestrator.ts only go through the glue,
@@ -376,7 +385,7 @@ LINK_FLAGS="-O2 -flto -std=c++17 -s PTHREAD_POOL_SIZE=$PTHREAD_POOL_SIZE -s WASM
 -s ALLOW_MEMORY_GROWTH=1 -s EXPORT_KEEPALIVE=1 -s STACK_SIZE=1MB -s INITIAL_MEMORY=64MB -s MAXIMUM_MEMORY=512MB $ASSERTION_FLAG -s EXPORT_ES6=1 \
 -s EXPORTED_RUNTIME_METHODS=$RUNTIME_METHODS -s MODULARIZE=1 -s EXPORT_NAME=createCandyNative \
 -s ENVIRONMENT=web,worker -s SHARED_MEMORY=1 \
--matomics -fopenmp -msimd128 -pthread -L$SCRIPT_DIR/vendor -lomp"
+-matomics -fopenmp -msimd128 -pthread"
 
 # ---------------------------------------------------------
 # STEP 5: Compile and Link
@@ -468,7 +477,7 @@ echo "[INFO] Compiling C++ to Single-Threaded WebAssembly (Fallback)..."
 
 # Compiler flags for ST (remove pthread, atomics, etc)
 # NOTE: -ffast-math intentionally omitted; see COMPILE_FLAGS comment above.
-COMPILE_FLAGS_ST="-O2 -flto -fno-exceptions -msimd128 -fno-rtti -funroll-loops"
+COMPILE_FLAGS_ST="-O2 -flto -fno-exceptions -msimd128 -fno-rtti -funroll-loops $NDEBUG_FLAG"
 
 # Linker flags for ST (remove pthread, shared memory)
 LINK_FLAGS_ST="-O2 -flto -std=c++17 -s WASM=1 \

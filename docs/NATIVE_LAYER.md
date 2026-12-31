@@ -196,7 +196,7 @@ worker findings for slice 4: [`RAPIER_EVAL.md`](RAPIER_EVAL.md).
 
 ## Toolchain
 
-- **emsdk** is pinned in `.emsdk-version` (4.0.10), which CI, the release
+- **emsdk** is pinned in `.emsdk-version` (7.0.5), which CI, the release
   workflow, `.jules/setup.sh` and `docs/SETUP_GUIDE.md` all read. `build.sh` warns
   on any other version and keeps going; `CANDY_STRICT_EMSDK=1` makes the
   mismatch fatal. Every env knob `build.sh` reads has a default, because it runs
@@ -212,10 +212,20 @@ worker findings for slice 4: [`RAPIER_EVAL.md`](RAPIER_EVAL.md).
   OpenMP team at the same size, so `#pragma omp parallel` never waits on
   workers the pool never spawned. emsdk ≥ 3.1.58 emits no `.worker.js`, and the
   loader no longer looks for one.
+- **OpenMP** is emsdk's own `libopenmp`, linked by `-fopenmp` and built from
+  source by emcc for the installed SDK; sources include `<omp.h>` from the
+  sysroot. `emscripten/vendor/libomp.a` and `emscripten/omp.h` are no longer
+  used: they were built against another version's libc and pthread structs, and
+  Emscripten keeps no ABI between versions.
+- **`-DNDEBUG`** in release builds (not with `CANDY_DEBUG=1`). Since emsdk 7,
+  libc++ reports internal failures through `__libcpp_verbose_abort` unless
+  `NDEBUG` is set, which links `vfprintf` and stdio (+10 KB on
+  `candy_native_st.wasm`). No `emscripten/*.cpp` uses `assert()`.
 - **Garden DSP** (`emscripten/dsp/`, a third module): a standalone reactor
   for the AudioWorklet (`-O2 -flto -msimd128`, `--no-entry`,
   `STANDALONE_WASM=1`, fixed 2MB memory, 64KB stack, no imports, no threads or
-  shared memory). Its ABI is its `dsp_*` `EMSCRIPTEN_KEEPALIVE` functions;
+  shared memory, and `SUPPORT_LONGJMP=0`, because the emsdk 7 default exports
+  `setThrew`). Its ABI is its `dsp_*` `EMSCRIPTEN_KEEPALIVE` functions;
   `check:native-exports` and `gen:native-types` (`DspExports`) cover it, and
   `scripts/check-dsp-wasm.mjs` checks the binary. See `docs/MUSIC_GARDEN.md`.
 - **AssemblyScript**: `--enable bulk-memory --memoryBase 589824
@@ -232,17 +242,18 @@ worker findings for slice 4: [`RAPIER_EVAL.md`](RAPIER_EVAL.md).
   `*.map`. `madge` is a devDependency. Stale `public/candy_physics.*` are
   removed before every Vite build (`scripts/clean-public-artifacts.mjs`).
 
-## OpenMP regions: the 15-argument limit
+## OpenMP regions: the 32-argument limit
 
 Both deploy hosts send COOP/COEP, so real browsers are cross-origin isolated
 and load the **multi-threaded** tier (`candy_native.js`, built with
 `-fopenmp`). The single-threaded tier ignores the pragmas, so a bug in an
 OpenMP region only shows up where players are.
 
-The vendored libomp's generic `__kmp_invoke_microtask` passes at most **15**
-captured arguments to an outlined region. Past that it prints
+libomp's generic `__kmp_invoke_microtask` passes at most **32** captured
+arguments to an outlined region (15 before emsdk 6.0.11, and in the vendored
+archive used until the 7.0.5 bump). Past that it prints
 `Too many args to microtask: N!` and calls `exit()`, which surfaces in JS as
-`ExitStatus` (this disabled `animate:foliage` through
+`ExitStatus` (under the old limit this disabled `animate:foliage` through
 `batchUpdateLodFactors_c`, 20 arguments, and would have hit
 `updateCpuParticlesWASM`, 27). Every shared variable, reduction variable and
 firstprivate counts. Keep regions small: put read-only inputs in a local
@@ -263,9 +274,8 @@ page and fails on `[Native Err]` or a scheduler system throwing.
   access (`-Wpthreads-mem-growth`). Views are now growth-safe, so fixing the MT
   heap size is purely a perf decision. Measure peak heap first, then consider
   `INITIAL_MEMORY == MAXIMUM_MEMORY` for MT.
-- **`emscripten/vendor/libomp.a`** is still a tracked prebuilt archive.
-  Rebuild it from LLVM `openmp/` in `emscripten-verify.yml`, or switch to
-  emsdk's own OpenMP port once one ships, then untrack it.
+- **`emscripten/vendor/libomp.a`** and **`emscripten/omp.h`** are unused since
+  the 7.0.5 bump. Delete them, with the `.gitignore` exception.
 - **Twin deletions** per Decision 1, each behind a bridge-level parity test
   (#2026 slice 2: one owner per subsystem, a parity test per row).
 - **Incremental C++ builds.** `build.sh` still compiles every unit in one

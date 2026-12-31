@@ -617,7 +617,7 @@ async function runSmokeTest() {
 // SMOKE_LOOP=1: the frame loop actually runs (no freezeLoop), so per-frame
 // failures in scheduler systems — e.g. animate:foliage dying on a native
 // OpenMP exit() in the multi-threaded tier — are visible. See
-// docs/NATIVE_LAYER.md ("OpenMP regions: the 15-argument limit").
+// docs/NATIVE_LAYER.md ("OpenMP regions: the 32-argument limit").
 // ---------------------------------------------------------------------------
 const LOOP_SECONDS = Number(process.env.SMOKE_LOOP_SECONDS ?? 30);
 const LOOP_FAIL_PATTERNS = [

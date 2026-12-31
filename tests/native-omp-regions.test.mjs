@@ -3,11 +3,12 @@
  * multi-threaded build (public/candy_native.js) with a count above its `if`
  * threshold, the way a cross-origin-isolated browser runs it.
  *
- * Regression for `[Native Err] Too many args to microtask: 20!`: the vendored
- * libomp's generic `__kmp_invoke_microtask` takes at most 15 captured
- * arguments and calls exit() past that, which threw ExitStatus out of
- * batchUpdateLodFactors_c and disabled animate:foliage. See
- * docs/NATIVE_LAYER.md ("OpenMP regions: the 15-argument limit").
+ * Regression for `[Native Err] Too many args to microtask: 20!`: libomp's
+ * generic `__kmp_invoke_microtask` takes a bounded number of captured
+ * arguments (15 in the libomp of that time, 32 in emsdk 7's) and calls exit()
+ * past that, which threw ExitStatus out of batchUpdateLodFactors_c and
+ * disabled animate:foliage. See docs/NATIVE_LAYER.md ("OpenMP regions: the
+ * 32-argument limit").
  *
  * The MT build is ENVIRONMENT=web,worker, so it runs in headless Chromium
  * behind a COOP/COEP static server. Also checks the LOD batch against the JS

@@ -310,14 +310,16 @@ The build system gracefully handles missing Emscripten:
 # No -mrelaxed-simd (no source uses a relaxed intrinsic; ST is the Safari
 # fallback) and no WASM_BIGINT=0 (no export passes i64). STACK_SIZE is also the
 # default pthread stack, and every big C++ buffer is static or heap.
+# Release builds define NDEBUG (CANDY_DEBUG=1 does not): without it libc++ links
+# vfprintf for its abort messages, +10KB on the ST module.
 # MT: PTHREAD_POOL_SIZE=4, and math.cpp caps the OpenMP team at the same size.
-# emsdk is pinned in .emsdk-version (4.0.10); build.sh warns on any other
+# emsdk is pinned in .emsdk-version (7.0.5); build.sh warns on any other
 # version and continues. CANDY_STRICT_EMSDK=1 (CI/release) makes it fatal.
 # `verify:emcc:manifest` fails if -mrelaxed-simd or WASM_BIGINT=0 come back, if
 # MT/ST STACK_SIZE disagree with this file, or if an env knob has no default.
 
 # Do NOT pass -s MINIFY_WASM_IMPORTS_AND_EXPORTS=0 (or MINIFY_WASM_EXPORT_NAMES).
-# Both are *internal* Emscripten settings; emcc 4.0.10 rejects them on the
+# Both are *internal* Emscripten settings; emcc 7.0.5 rejects them on the
 # command line. At -O2 + ASSERTIONS=0 emcc minifies wasm import/export names and
 # the generated glue maps them back, so Module._<name> is stable. Our loaders only
 # go through the glue. The manifest lint fails if either flag reappears.
@@ -327,7 +329,7 @@ The build system gracefully handles missing Emscripten:
 # assertions for debugging (this also disables name minification).
 
 # Garden DSP (emscripten/dsp/build.sh) loads in AudioWorkletGlobalScope, so:
-# candy_dsp.wasm: -O2 -flto -msimd128, --no-entry, STANDALONE_WASM=1, FILESYSTEM=0, INITIAL_MEMORY=2MB, STACK_SIZE=64KB, ALLOW_MEMORY_GROWTH=0, ERROR_ON_UNDEFINED_SYMBOLS=1
+# candy_dsp.wasm: -O2 -flto -msimd128, --no-entry, STANDALONE_WASM=1, FILESYSTEM=0, INITIAL_MEMORY=2MB, STACK_SIZE=64KB, ALLOW_MEMORY_GROWTH=0, ERROR_ON_UNDEFINED_SYMBOLS=1, SUPPORT_LONGJMP=0 (else setThrew is exported)
 # Same -O level as candy_native. No -pthread / -fopenmp / -matomics /
 # SHARED_MEMORY / WASM_WORKERS / AUDIO_WORKLET (the worklet cannot start
 # threads, and the module must load without cross-origin isolation), no

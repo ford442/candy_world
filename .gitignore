@@ -60,7 +60,7 @@ candy-world-*.tar.gz
 # asc --bindings output; the loader imports the .wasm with ?init, so nothing uses these
 src/wasm/candy_physics.js
 src/wasm/candy_physics.d.ts
-# Vendored OpenMP archive required by emscripten/build.sh (-L vendor -lomp)
+# Vendored OpenMP archive, unused since the emsdk 7.0.5 bump (docs/NATIVE_LAYER.md)
 !emscripten/vendor/libomp.a
 tests/boot-timing-report.json
 

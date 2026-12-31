@@ -43,8 +43,8 @@ cd emsdk
 
 # Install and activate the SDK version pinned in candy_world/.emsdk-version
 # (CI and release builds use exactly this version)
-./emsdk install 4.0.10
-./emsdk activate 4.0.10
+./emsdk install 7.0.5
+./emsdk activate 7.0.5
 
 # Add emsdk to PATH (add this to your ~/.bashrc or ~/.zshrc)
 source ./emsdk_env.sh
@@ -232,5 +232,7 @@ For deployment pipelines:
 3. **Pre-deploy reminder:** run `pnpm run verify:emcc` locally before `python3 deploy.py` when shipping native WASM.
 
 The build system gracefully handles missing emscripten by skipping the C++ build step.
-Object files / `.bak` backups under `emscripten/` are gitignored; the OpenMP
-archive lives at `emscripten/vendor/libomp.a` (tracked on purpose).
+Object files / `.bak` backups under `emscripten/` are gitignored. The OpenMP
+runtime comes from emsdk (`-fopenmp`); `emscripten/vendor/libomp.a` is no longer
+linked. The first build after installing an SDK also compiles its system
+libraries (about a minute); later builds take a few seconds.

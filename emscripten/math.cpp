@@ -1,7 +1,7 @@
 #include <emscripten.h>
 #include <cmath>
 #include <wasm_simd128.h>
-#include "omp.h"
+#include <omp.h>
 
 #if defined(_OPENMP) && defined(CANDY_PTHREAD_POOL_SIZE)
 // Cap the OpenMP team at the pre-spawned pthread pool (build.sh passes
