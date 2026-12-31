@@ -47,6 +47,9 @@ declare global {
         __exploreActive?: boolean;
         __bootInstant?: boolean;
         __playSpawnCount?: number;
+        /** Spawn-ring entities created after Enter; 0 when the start screen prepared them all. */
+        __enterSpawnCount?: number;
+        __worldPreparation?: { path: string; scope: string; status: string };
         __currentWorldGenerationToken?: number;
         __IS_FULL_BOOT_TEST?: boolean;
         __startupCapabilities?: {
@@ -66,6 +69,7 @@ declare global {
             };
         };
         __updateChunkStreamer?: (x: number, z: number) => void;
+        __backgroundQueue?: { readonly length: number; readonly running: boolean };
         __streamingTelemetry?: {
             spawnedCount: number;
             spawnReadyCount: number;

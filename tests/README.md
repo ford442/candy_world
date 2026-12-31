@@ -86,7 +86,7 @@ This test:
 
 **Exit code**: `0` on pass, `1` on fail
 
-**Note**: Warnings (e.g., `CloudBatcher` capacity warnings) are OK and don't cause failure. Only errors fail the test.
+**Note**: Warnings are OK and don't cause failure. Only errors fail the test.
 
 #### WebGL2 fallback smoke (`RENDERER=webgl`)
 
@@ -127,11 +127,28 @@ In Explore mode the smoke runner:
     - `window.__worldHealth.batchers.totalInstances >= 100`
     - `window.game.animatedFoliage.length >= 50`
 
-Keep default Play as the PR gate; use `test:world` for integration / nightly runs.
+A failed assertion exits 1, as on the Play path. Keep default Play as the PR gate; use `test:world` for integration / nightly runs.
+
+#### Frame sanity (`npm run test:frame-sanity`)
+
+**File**: `tests/frame-sanity.mjs` (needs `npm run build:ci` first)
+**Duration**: one to two minutes per combination in software; all four one after another by default
+**Purpose**: Fail when the game draws a white, black, blank or flashing picture
+
+```bash
+npm run test:frame-sanity                   # WebGL2 and WebGPU, day and night
+npm run test:frame-sanity -- webgl night    # one combination, as each CI job does
+```
+
+It boots `?boot=core&graphics=low&season=spring&seed=1&renderInAutomation=1`, pins the camera, weather and time of day, copies `#glCanvas` at 256×144 inside `requestAnimationFrame`, and checks statistics of those pixels. There are no stored images, so retuned colours and moved props pass. Frames, a JSON file with the numbers and the page console are written to `smoke-artifacts/frame-sanity/`. The checks are pure functions in `tests/support/frame-stats.mjs`; `npm run test:frame-stats` (no browser, in `test:fast`) proves that each one goes red. What it catches and what it cannot: [docs/CI_CONTRACT.md](../docs/CI_CONTRACT.md).
 
 #### Boot timing (`npm run test:boot:timing`)
 
-Playwright preview + `?boot=instant&graphics=low`. Records phase durations and asserts spawn count ≤ 80. Default budgets in `tests/boot-budgets.json` are generous for headless CI; `STRICT_BOOT_TIMING=1` uses the 8s product target. **Not** a required PR check.
+Playwright preview, two Enters: a cold one (`?boot=instant&graphics=low`) and one after the start screen has prepared the world (`?boot=play`), which must spawn no ring entities on Enter. Records phase durations and asserts spawn count ≤ 96. `BOOT_TIMING_LOOP=1` keeps the render loop running. Default budgets in `tests/boot-budgets.json` are generous for headless CI; `STRICT_BOOT_TIMING=1` uses the 8s product target. **Not** a required PR check.
+
+#### World preparation (`npm run test:world-preparation`)
+
+Node test on the real map and factories: preparing the spawn ring on the start screen, adopting it on Enter (finished or not), cancelling it, path changes, identical rings under a seed, and the render throttle behind the loading screen. In `test:fast`.
 
 #### Startup capabilities (`npm run test:capabilities`)
 
@@ -152,6 +169,17 @@ Pure Node test of `resolveStartupCapabilities()` (graphics × fallback × URL). 
   a fake `AudioContext`.
 
 See `docs/MUSIC_GARDEN.md`.
+
+### `npm run test:warmup-live` — First Frame Compiles No Shaders
+
+**File**: `tests/shader-warmup-live.mjs`
+
+Boots the built app on WebGL2 at `graphics=low` as a player's browser would (the shader warmup skips
+automation) and reads `window.__shaderCompiles`: the first frame may compile at most 2 programs. It
+does the same with `?postfx=off`. As controls, it blocks the warmup chunk (the first frame must then
+compile programs) and checks that an ordinary automated page still skips the warmup.
+It asserts counts, not times. Needs `npm run build` and Chromium, so it is not in `test:fast` or any
+workflow. See "Shader warmup" in `docs/WEBGPU_CONTEXT.md`.
 
 ### `npm run test:integration` — Full Test Chain
 
@@ -261,11 +289,12 @@ All commands exit with:
 
 - `tests/wasm.mjs` — WASM particle physics test (Node.js)
 - `tests/smoke-runner.mjs` — Boot sequence smoke test (Playwright)
+- `tests/frame-sanity.mjs`, `tests/support/frame-stats.mjs` — Frame check (Playwright) and its measurements
 - `tests/README.md` — This file
 
 ## Visual regression (spatial coherence)
 
-The smoke test verifies boot and console health only — it does **not** catch floating props, scale mismatches, fog discontinuities, or LOD pops.
+The smoke test verifies boot and console health only, and the frame check above only that the picture is sane. Neither catches floating props, scale mismatches, fog discontinuities, or LOD pops.
 
 ```bash
 # From repo root (requires dist/ + preview server, or run dev in another terminal)
@@ -278,7 +307,7 @@ pnpm run test:visual -- \
   --viewpoints slope_foot,lake_edge,horizon_lod,gem_corridor_scale
 ```
 
-**CI** (`.github/workflows/visual-regression.yml`): WebGL2 path (`?renderer=webgl&webglLite=1`), `medium` quality, threshold **5%**. Required spatial viewpoints: `slope_foot`, `horizon_lod` (plus `lake_edge`, `gem_corridor_scale`).
+Local only: no workflow runs it and no baseline is committed. `ci.config.json` uses the WebGL2 path (`?renderer=webgl&webglLite=1`), `medium` quality, threshold **5%**. Spatial viewpoints: `slope_foot`, `horizon_lod`, `lake_edge`, `gem_corridor_scale`.
 
 See [`tools/visual-regression/README.md`](../tools/visual-regression/README.md) → _Spatial coherence regression_ for the full checklist and `viewpoints.json` camera poses.
 
@@ -286,7 +315,7 @@ See [`tools/visual-regression/README.md`](../tools/visual-regression/README.md) 
 
 ### CloudBatcher capacity warnings
 
-The smoke test may show many `WARNING: [CloudBatcher] Max capacity reached` messages. These are expected and do not cause test failure. They indicate the cloud system reached its allocation limit during world generation, which is normal.
+`[CloudBatcher] Max capacity reached` is not expected during boot. Each pool is shared over the clouds the world plans to spawn; if the warning appears, spawn counts have outgrown `PLANNED_SKY_CLOUDS` / `PLANNED_WALKABLE_CLOUDS` in `src/foliage/cloud-batcher.ts` (`tests/cloud-capacity.test.ts` checks them).
 
 ### Audio worklet warnings
 

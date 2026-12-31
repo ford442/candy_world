@@ -68,6 +68,11 @@ function makeDevice(overrides = {}) {
         popErrorScope: async () => null,
         createShaderModule: () => ({}),
         createComputePipelineAsync: async () => ({}),
+        createCommandEncoder: () => ({
+            beginRenderPass: () => ({ end() {} }),
+            finish: () => ({}),
+        }),
+        queue: { submit() {}, onSubmittedWorkDone: async () => {} },
         ...overrides,
     };
 }
@@ -99,6 +104,7 @@ function makeCanvas(overrides = {}, { reportsConfig = false, dropsToneMapping = 
                     configureCalls++;
                     lastConfigure = descriptor;
                 },
+                getCurrentTexture: () => ({ createView: () => ({}) }),
                 ...(reportsConfig
                     ? {
                           getConfiguration: () =>
@@ -303,6 +309,39 @@ async function expectFailure(canvas, stage) {
     installGpu(async () => makeAdapter(device));
     await expectFailure(makeCanvas(), 'pipeline');
     assert.match(getWebGPUProbeReport().reason, /entryPoint not found/);
+}
+
+// --- Stage: present — every earlier stage passes, the first frame kills it ----
+// (What headless/software Chromium does when it cannot share an image between
+// WebGPU and its compositor.)
+{
+    reset();
+    let resolveLost;
+    const device = makeDevice({
+        lost: new Promise((r) => (resolveLost = r)),
+        queue: {
+            submit: () => resolveLost({ reason: 'destroyed', message: 'Device was destroyed.' }),
+            onSubmittedWorkDone: () => new Promise(() => {}),
+        },
+    });
+    installGpu(async () => makeAdapter(device));
+    await expectFailure(makeCanvas(), 'present');
+    assert.match(getWebGPUProbeReport().reason, /could not present a frame: device lost/);
+    assert.equal(device.destroyed, true);
+}
+{
+    reset();
+    const device = makeDevice({
+        queue: {
+            submit() {},
+            onSubmittedWorkDone: async () => {
+                throw new Error('A valid external Instance reference no longer exists.');
+            },
+        },
+    });
+    installGpu(async () => makeAdapter(device));
+    await expectFailure(makeCanvas(), 'present');
+    assert.match(getWebGPUProbeReport().reason, /Instance reference/);
 }
 
 const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } };
@@ -649,10 +688,10 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     await probeWebGPU(makeCanvas());
     assert.equal(lastConfigure.colorSpace, 'srgb', 'SDR display → srgb swap chain');
     assert.equal(lastConfigure.format, 'bgra8unorm', 'swap chain uses the preferred format');
-    assert.equal(lastConfigure.alphaMode, 'premultiplied');
+    assert.equal(lastConfigure.alphaMode, 'opaque');
     assert.deepEqual(getWebGPUProbeReport().canvas, {
         format: 'bgra8unorm',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
         colorSpace: 'srgb',
         toneMapping: 'standard',
     });
@@ -694,7 +733,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     probe.context.configure({
         device: probe.device,
         format: 'bgra8unorm',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
     });
     assert.equal(lastConfigure.colorSpace, 'display-p3', "Three's own configure keeps the tag");
     applyCanvasColorSpace(probe, 'srgb');
@@ -871,12 +910,12 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     assert.equal(lastConfigure.format, 'rgba16float');
     assert.deepEqual(lastConfigure.toneMapping, { mode: 'extended' });
     assert.equal(lastConfigure.colorSpace, 'display-p3');
-    assert.equal(lastConfigure.alphaMode, 'premultiplied');
+    assert.equal(lastConfigure.alphaMode, 'opaque');
     assert.equal(extendedRangeConfigured(probe), true);
     const report = getWebGPUProbeReport();
     assert.deepEqual(report.canvas, {
         format: 'rgba16float',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
         colorSpace: 'display-p3',
         toneMapping: 'extended',
     });
@@ -893,7 +932,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     probe.context.configure({
         device: probe.device,
         format: 'rgba16float',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
     });
     assert.equal(
         lastConfigure.colorSpace,
@@ -906,7 +945,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
     probe.context.configure({
         device: probe.device,
         format: 'rgba16float',
-        alphaMode: 'premultiplied',
+        alphaMode: 'opaque',
         toneMapping: { mode: 'standard' },
     });
     assert.equal(lastConfigure.colorSpace, 'display-p3', "Three's configure keeps P3");
@@ -940,6 +979,7 @@ const adapter3Like = { features: { has: (name) => name === 'timestamp-query' } }
                 if (descriptor.format === 'rgba16float') throw new TypeError('unsupported format');
                 lastConfigure = descriptor;
             },
+            getCurrentTexture: () => ({ createView: () => ({}) }),
         }),
     };
     const warn = console.warn;
@@ -1112,7 +1152,7 @@ for (const setup of [
         );
 
         assert.equal(configureCalls, 1, `${label} configured once`);
-        assert.equal(lastConfigure.alphaMode, 'premultiplied', `${label} alphaMode`);
+        assert.equal(lastConfigure.alphaMode, 'opaque', `${label} alphaMode`);
         assert.equal(
             lastConfigure.format,
             'bgra8unorm',

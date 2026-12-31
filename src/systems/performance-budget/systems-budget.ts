@@ -86,8 +86,8 @@ export const SYSTEM_BUDGETS: Readonly<Record<SystemBudgetId, SystemBudget>> = {
         label: 'Post-FX stack',
         frameMs: 2.5,
         vramMb: 64,
-        // scene + bloom + DoF + GTAO + SMAA (4) + FSR 1 (2) on `high` with dynres.
-        caps: { passes: 10 },
+        // scene + bloom + DoF + GTAO + SMAA (4) + FSR 1 (3) on `high` below full scale.
+        caps: { passes: 11 },
         skipOnLow: true,
     },
     particles: {
@@ -237,6 +237,25 @@ export function getBudgetCapViolations(): BudgetCapViolation[] {
 export function __resetSystemBudgetsForTests(): void {
     _violations.clear();
     _providers.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Particle density
+// ---------------------------------------------------------------------------
+
+let _particleDensity = 1;
+
+/**
+ * Share of each particle system that is simulated and drawn (0–1]. The quality
+ * governor lowers it; pools keep their size, so no buffer or material changes.
+ */
+export function setParticleDensity(density: number): void {
+    _particleDensity = density > 0 && density < 1 ? density : 1;
+}
+
+/** Slots of a `count`-particle pool to simulate and draw this frame. */
+export function activeParticleCount(count: number): number {
+    return Math.max(1, Math.ceil(count * _particleDensity));
 }
 
 // ---------------------------------------------------------------------------

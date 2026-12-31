@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { uDofFocus, uDofMix, uShaftScatterBoost } from '../foliage/post-processing-uniforms.ts';
+import {
+    advanceShadowFrame,
+    applyCascadeRefresh,
+    applyShadowRefresh,
+    getShadowRefreshInterval,
+} from '../rendering/shadow-refresh.ts';
 import { BiomeUniforms } from '../systems/biome-uniforms.ts';
 import { AtmosphereShaftState } from '../systems/music-reactivity/music-reactivity.ts';
 import { player } from '../systems/physics/index.ts';
-import { areSunCascadesActive, updateSunCascadeDirection } from '../systems/shadow-cascades.ts';
+import { getSunCascades, updateSunCascadeDirection } from '../systems/shadow-cascades.ts';
 import { profiler } from '../utils/profiler.ts';
 import { CONFIG, areGodRaysEnabled, isDofEnabled, isDofManual } from './config.ts';
 import {
@@ -20,17 +26,14 @@ import {
     uShaftOpacityRef,
     _shadowLightView,
     _shadowSnap,
-    _shadowSnapCellX,
-    setShadowSnapCellX,
-    _shadowSnapCellZ,
-    setShadowSnapCellZ,
     postProcessingRef,
 } from './game-loop-core.ts';
-import { isAutomation } from './platform/run-mode.ts';
+import { isWorldReducedForAutomation } from './platform/run-mode.ts';
 
 const _godRaysEnabled = areGodRaysEnabled();
 const _dofEnabled = isDofEnabled();
 const _dofManual = _dofEnabled && isDofManual();
+const _drawsFrames = !isWorldReducedForAutomation();
 
 /**
  * Player-following sun shadow rig with light-view texel snapping.
@@ -42,13 +45,16 @@ export function updateSunShadowFollow(
     normalizedSunDir: THREE.Vector3
 ): void {
     if (!sunLight.castShadow) return;
+    advanceShadowFrame();
 
     // CSM derives every cascade camera from the light direction and does its own
     // per-cascade texel snap each frame. Running the single-map follow rig on top
     // would fight it for the same shadow camera and shimmer, so hand over the
     // direction and stop there.
-    if (areSunCascadesActive()) {
+    const cascades = getSunCascades();
+    if (cascades) {
         updateSunCascadeDirection(sunLight, playerPos, normalizedSunDir);
+        applyCascadeRefresh(cascades.node.lights);
         return;
     }
 
@@ -77,19 +83,7 @@ export function updateSunShadowFollow(
     cam.updateMatrixWorld();
     cam.updateProjectionMatrix();
 
-    const cellX = Math.floor(playerPos.x / texelWorld);
-    const cellZ = Math.floor(playerPos.z / texelWorld);
-    if (cellX !== _shadowSnapCellX || cellZ !== _shadowSnapCellZ) {
-        setShadowSnapCellX(cellX);
-        setShadowSnapCellZ(cellZ);
-        if (sunLight.shadow && sunLight.shadow.map) {
-            (sunLight.shadow.map as any).autoUpdate = true;
-        }
-    } else {
-        if (sunLight.shadow && sunLight.shadow.map) {
-            (sunLight.shadow.map as any).autoUpdate = false;
-        }
-    }
+    applyShadowRefresh(sunLight.shadow, getShadowRefreshInterval());
 }
 
 /** Ray fan sits on the sky dome where the sun (or moon) is. */
@@ -267,7 +261,8 @@ export function updatePostFX(delta: number) {
 }
 
 export function renderPostProcessing() {
-    if (!isAutomation() && postProcessingRef) {
+    // Paused while the warmup compiles the view behind the loading screen.
+    if (_drawsFrames && postProcessingRef && !postProcessingRef.paused) {
         const t0 = performance.now();
         postProcessingRef.render();
         // CPU-side submit cost only — GPU pass time needs a real timestamp

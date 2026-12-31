@@ -7,9 +7,7 @@ import { disposeGardenLazy, updateGardenLazy } from '../audio/garden-lazy.ts';
 import { tickComputeOrchestrator } from '../compute/compute-orchestrator.ts';
 import { updateInstancedBatchers } from './batcher/instanced-batcher.ts';
 import { ensureHeroAnimationDemo, isHeroAnimationDemoEnabled } from '../debug/tools-stub.ts';
-import { updateDandelionSeeds } from '../foliage/dandelion-seeds.ts';
 import { setFireflyMeshesVisible } from '../foliage/firefly-registry.ts';
-import { updateImpacts } from '../foliage/impacts.ts';
 import { updateHeroAnimations } from '../systems/animation/clip-player.ts';
 import { updateBehaviorSystem } from '../systems/ecs/behaviors/index.ts';
 import { updateFaunaSystem } from '../systems/fauna/index.ts';
@@ -45,9 +43,13 @@ import { renderPostProcessing, updatePostFX } from './game-loop-postfx.ts';
 import { updateStreamingPhase } from './game-loop-streaming.ts';
 import { updateVisualsPhase } from './game-loop-visuals.ts';
 import { updateInputActions } from './input/actions/frame.ts';
+import { isAutomationRenderMode } from './platform/run-mode.ts';
+import { renderGate } from './render-gate.ts';
 import type { FrameContext, FrameSource, System, SystemScheduler } from './scheduler/index.ts';
 
 type VisualsState = ReturnType<typeof updateVisualsPhase>;
+
+const _viewPinned = isAutomationRenderMode();
 
 /** Written by `sky-weather-lighting`, read by the animate/audio systems after it. */
 let _visuals: VisualsState | null = null;
@@ -93,6 +95,9 @@ export const FRAME_SYSTEMS: readonly System[] = [
         id: 'player-physics',
         phase: 'fixed',
         maxConsecutiveErrors: Infinity,
+        // Off while a harness compares frames: gravity settling and the BPM wind
+        // both move the camera with no input.
+        enabled: () => !_viewPinned,
         update: (ctx) => stepPlayerPhysics(ctx.fixedDt, ctx.exploreActive, ctx.audio),
     },
 
@@ -231,16 +236,6 @@ export const FRAME_SYSTEMS: readonly System[] = [
         update: () => setFireflyMeshesVisible(_visuals!.isNightNow),
     },
     {
-        id: 'impacts',
-        phase: 'animate',
-        update: (ctx) => updateImpacts(rendererRef, skyTime(ctx)),
-    },
-    {
-        id: 'dandelion-seeds',
-        phase: 'animate',
-        update: () => updateDandelionSeeds(rendererRef),
-    },
-    {
         // One mixer tick for every registered rig. Runs after the simulate
         // systems that call playHeroClip/stopHeroClip.
         id: 'hero-animation',
@@ -310,7 +305,8 @@ export const FRAME_SYSTEMS: readonly System[] = [
         id: 'render',
         phase: 'postfx',
         maxConsecutiveErrors: Infinity,
-        update: () => renderPostProcessing(),
+        // Throttled while a loading screen covers the canvas (render-gate.ts).
+        update: () => renderGate.frame(performance.now(), renderPostProcessing),
     },
 ];
 

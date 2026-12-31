@@ -44,6 +44,8 @@ export interface ComputeParticleConfig {
     customUniforms?: Record<string, any>;
     /** Dead particles stay dead until `spawn()` re-seeds them (burst emitters). */
     oneShot?: boolean;
+    /** Never thinned by the particle density: gameplay holds on to slot indices. */
+    keepAllSlots?: boolean;
 }
 
 export interface ParticleBuffers {

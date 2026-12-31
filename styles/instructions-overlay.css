@@ -47,6 +47,7 @@ canvas {
     position: relative;
     z-index: 1;
     max-width: calc(100vw - 32px);
+    text-align: center;
 }
 #instructions h1 {
     color: #ff6b6b;
@@ -172,6 +173,12 @@ canvas {
 }
 #toggleLobby {
     margin: 8px auto 4px;
+}
+/* Links in the row of mode buttons; the pill itself is .toggle-button. */
+.safe-mode-link {
+    display: inline-block;
+    margin: 8px auto 4px;
+    text-decoration: none;
 }
 #toggleLobby[aria-checked='true'] {
     background: #ffe082;
@@ -322,7 +329,7 @@ canvas {
     filter: grayscale(100%) brightness(80%);
 }
 .controls-container {
-    margin-top: 20px;
+    margin: 20px auto 0;
     text-align: left;
     background: rgba(255, 255, 255, 0.9);
     padding: 20px 30px;

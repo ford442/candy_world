@@ -1,0 +1,76 @@
+name: Frame sanity
+
+# Boots the built game in headless Chromium on SwiftShader and checks statistics
+# of the frames it draws: not white, not black, sky and ground differ, night
+# darker than day, no flashing. Limits and proof: docs/CI_CONTRACT.md.
+#
+# Not a required check yet: a red run does not block a merge, and must not be
+# hidden with `continue-on-error`. Require it after 20 runs in a row without a
+# false failure.
+
+permissions:
+    contents: read
+
+on:
+    pull_request:
+        branches: [main]
+        paths:
+            - 'src/**'
+            - 'assembly/**'
+            - 'index.html'
+            - 'vite.config.js'
+            - 'pnpm-lock.yaml'
+            - 'tests/frame-sanity.mjs'
+            - 'tests/support/frame-stats.mjs'
+            - '.github/workflows/frame-sanity.yml'
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    # One job per combination: they are slow in software, and independent. Each
+    # builds for itself; that is quicker than waiting for a shared build job.
+    frames:
+        name: ${{ matrix.backend }} ${{ matrix.time }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        strategy:
+            fail-fast: false
+            matrix:
+                backend: [webgl, webgpu]
+                time: [day, night]
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: pnpm/action-setup@v6
+              with:
+                  version: 9
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: pnpm
+
+            - name: Install deps
+              run: pnpm install --frozen-lockfile
+
+            - name: Install Chromium
+              run: pnpm exec playwright install --with-deps --only-shell chromium
+
+            - name: Build (AssemblyScript WASM + Vite; no emsdk)
+              run: pnpm run build:ci
+
+            # Prints the numbers here and in the job summary.
+            - name: Check the frames
+              run: node tests/frame-sanity.mjs ${{ matrix.backend }} ${{ matrix.time }}
+
+            - name: Upload the frames
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: frames-${{ matrix.backend }}-${{ matrix.time }}
+                  path: smoke-artifacts/frame-sanity/
+                  retention-days: 14
+                  if-no-files-found: warn

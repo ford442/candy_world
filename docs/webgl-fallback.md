@@ -16,9 +16,13 @@ need the node renderer.)
 | `adapter`                           | `requestAdapter()` resolved null (GPU blocklisted, old driver)           |
 | `device`                            | `requestDevice()` rejected                                               |
 | `canvas` / `configure` / `pipeline` | swap chain or compute could not start on this device                     |
+| `present`                           | the first frame shown kills the device (software / headless Chromium)    |
 
 If the probe got as far as `getContext('webgpu')`, `#glCanvas` is replaced by a fresh clone first
 (a canvas holds one context type for life).
+
+A WebGPU device that is lost later and cannot be recovered also ends here, through a reload with
+`?renderer=webgl` (see [Device-lost policy](./WEBGPU_CONTEXT.md#device-lost-policy)).
 
 It can also be forced (first match wins):
 
@@ -80,7 +84,41 @@ To check by hand: `?renderer=webgl&debug_lose_device` loses the context with `WE
 | Fog               | TSL `scene.fogNode` still compiles to GLSL                                                                                                                                                                                         |
 | Physics / spawn   | Unchanged — ground height is WASM/JS, independent of the renderer                                                                                                                                                                  |
 
+Sky, terrain and foliage use the same TSL materials on both backends. A black world is therefore
+usually lighting or time of day, not GLSL: check `uSkyDarkness` first, then that anything assigned
+to `material.normalNode` is a **view-space** normal (a world-space one turns the lighting with the
+camera; `perturbNormal()` already converts).
+
 Full and Lite (`?lite`) both enter the world on WebGL2; the Play / Explore / Core paths are the same.
+
+## Storage buffers in materials
+
+The GLSL builder has no storage buffers in a vertex shader. A `storage(buffer).element(i)` read in a
+material becomes a vertex attribute and **`i` is dropped**: the attribute advances per instance for a
+`StorageInstancedBufferAttribute` and per vertex for a `StorageBufferAttribute`. So such a read is
+only right at `instanceIndex` on an instanced buffer, or at `vertexIndex` on a plain one. Anything
+else draws garbage: the fireflies read plain buffers at `instanceIndex` and filled the night sky with
+field-sized additive triangles. With compute off, a buffer also holds only what the CPU uploaded.
+
+For motion that is a function of time, use plain instanced attributes and `uTime`
+(`foliage/fireflies.ts`, checked by `npm run test:fireflies`).
+
+For bursts, do the same with the spawn data (position, velocity, birth time) in those attributes:
+`SpawnRing` (`foliage/spawn-ring.ts`) hands out the slots and uploads only what changed. A compute
+pass that just copies spawn data on the GPU buys nothing and hides the effect here
+(`npm run test:webgl2-effects`).
+
+| Module                        | Storage read in its material     | On WebGL2                                                                                                                  |
+| ----------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `foliage/fireflies.ts`        | None (stateless)                 | **Safe**: the same vertex shader as WebGPU                                                                                 |
+| `foliage/pollen.ts`           | Plain buffers at `vertexIndex`   | **Replaced** by the compute system's CPU particles. Without `navigator.gpu` it draws itself: indexed correctly, motionless |
+| `foliage/aurora.ts`           | None (instance matrices)         | **Safe**: harmony orbs are simulated on the CPU, and added on every graphics tier (the aurora curtain is `high` only)      |
+| `foliage/impacts.ts`          | None (stateless)                 | **Safe**: spawn data comes from the CPU through `foliage/spawn-ring.ts`                                                    |
+| `foliage/dandelion-seeds.ts`  | None (stateless)                 | **Safe**: spawn data comes from the CPU through `foliage/spawn-ring.ts`                                                    |
+| `foliage/sparkle-trail.ts`    | None (stateless)                 | **Safe**: spawn data comes from the CPU through `foliage/spawn-ring.ts`                                                    |
+| `foliage/waterfalls.ts`       | Plain buffers at `instanceIndex` | **Replaced** by `waterfall-batcher.ts` (nothing imports this file). It would fail like the fireflies did                   |
+| `systems/glitch-grenade.ts`   | None (reads plain attributes)    | **Safe**: CPU positions are uploaded every frame                                                                           |
+| `gameplay/rainbow-blaster.ts` | None (reads plain attributes)    | **Safe**: CPU positions are uploaded every frame                                                                           |
 
 ## Debug helpers (WebGL2 only)
 

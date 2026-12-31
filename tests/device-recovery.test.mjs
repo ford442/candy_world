@@ -10,7 +10,17 @@ import assert from 'node:assert/strict';
 
 // --- Minimal browser surface, installed before importing the modules -------
 const appended = [];
-globalThis.window = { location: { search: '' } };
+const windowListeners = [];
+const replaced = [];
+globalThis.window = {
+    location: {
+        search: '',
+        href: 'https://example.test/candy/?boot=explore&renderer=webgpu',
+        replace: (url) => replaced.push(url),
+    },
+    addEventListener: (type, fn) => windowListeners.push({ type, fn }),
+};
+let webgl2 = false;
 globalThis.document = {
     body: { appendChild: (el) => appended.push(el) },
     getElementById: (id) => appended.find((el) => el.id === id) ?? null,
@@ -19,6 +29,7 @@ globalThis.document = {
         style: {},
         children: [],
         setAttribute() {},
+        getContext: (kind) => (kind === 'webgl2' && webgl2 ? { getExtension: () => null } : null),
         appendChild(child) {
             this.children.push(child);
         },
@@ -29,6 +40,8 @@ globalThis.GPUTextureUsage = { RENDER_ATTACHMENT: 0x10, COPY_SRC: 0x01 };
 
 const rec = await import('../src/rendering/device-recovery.ts');
 const gpu = await import('../src/rendering/gpu-context.ts');
+const { isGpuLossFollowOn, GraphicsLostError } =
+    await import('../src/rendering/gpu-loss-errors.ts');
 
 const quiet = async (fn) => {
     const warn = console.warn;
@@ -48,7 +61,7 @@ const bannerShown = () => appended.some((el) => el.id === 'gpu-device-lost-banne
 function makeDevice(name) {
     let resolveLost;
     const lost = new Promise((r) => (resolveLost = r));
-    return {
+    const device = {
         name,
         destroyed: false,
         limits: { maxStorageBufferBindingSize: 134217728 },
@@ -65,7 +78,21 @@ function makeDevice(name) {
         popErrorScope: async () => null,
         createShaderModule: () => ({}),
         createComputePipelineAsync: async () => ({}),
+        createCommandEncoder: () => ({
+            beginRenderPass: () => ({ end() {} }),
+            finish: () => ({}),
+        }),
+        // What a browser that cannot present does: the first frame kills the device.
+        presents: true,
+        queue: {
+            submit: () => {
+                if (!device.presents) device.lose('destroyed', 'Device was destroyed.');
+            },
+            onSubmittedWorkDone: () =>
+                device.presents ? Promise.resolve() : new Promise(() => {}),
+        },
     };
+    return device;
 }
 
 /** `navigator.gpu` handing out `devices` in order; null once they run out. */
@@ -100,7 +127,10 @@ function installGpu(devices) {
 
 function makeCanvas() {
     const canvas = new EventTarget();
-    canvas.webgpuContext = { configure() {} };
+    canvas.webgpuContext = {
+        configure() {},
+        getCurrentTexture: () => ({ createView: () => ({}) }),
+    };
     canvas.getContext = (kind) => (kind === 'webgpu' ? canvas.webgpuContext : null);
     return canvas;
 }
@@ -180,9 +210,10 @@ function makeRenderer(Backend, parameters, canvas) {
     };
 }
 
-async function bootWebGPU(devices) {
+async function bootWebGPU(devices, { settleMs = 0 } = {}) {
     gpu.__resetGpuContextForTests();
-    gpu.__setRecoveryTimingForTests({ retryMs: 0, restoreTimeoutMs: 50 });
+    gpu.__setRecoveryTimingForTests({ retryMs: 0, restoreTimeoutMs: 50, settleMs });
+    replaced.length = 0;
     appended.length = 0;
     installGpu(devices);
     const canvas = makeCanvas();
@@ -336,6 +367,110 @@ await quiet(async () => {
     assert.equal(renderer.backend.device.name, 'second');
     assert.equal(bannerShown(), false);
 });
+
+// --- WebGPU: Chromium says `destroyed` for a dead GPU channel too -----------
+await quiet(async () => {
+    const first = makeDevice('first');
+    const { renderer } = await bootWebGPU([first, makeDevice('second')]);
+    first.lose('destroyed', 'Device was destroyed.');
+    await tick();
+    assert.equal(await gpu.whenGraphicsRecovered(), true, 'the page did not destroy it: a fault');
+    assert.equal(renderer.backend.device.name, 'second');
+});
+
+// --- WebGPU: lost again right after a recovery: no second rebuild -----------
+await quiet(async () => {
+    const devices = Array.from({ length: 4 }, (_, i) => makeDevice(`d${i}`));
+    const { renderer } = await bootWebGPU(devices, { settleMs: 10_000 });
+    devices[0].lose('unknown');
+    await tick();
+    assert.equal(await gpu.whenGraphicsRecovered(), true);
+    assert.equal(renderer.inits, 2);
+    devices[1].lose('unknown');
+    await tick();
+    assert.equal(await gpu.whenGraphicsRecovered(), false);
+    assert.equal(renderer.inits, 2, 'the renderer is not rebuilt a second time');
+    assert.equal(bannerShown(), true);
+});
+
+// --- WebGPU: a device that cannot present never reaches the renderer --------
+await quiet(async () => {
+    const first = makeDevice('first');
+    const broken = [makeDevice('b1'), makeDevice('b2')];
+    for (const d of broken) d.presents = false;
+    const { renderer } = await bootWebGPU([first, ...broken]);
+    first.lose('unknown');
+    await tick();
+    assert.equal(await gpu.whenGraphicsRecovered(), false);
+    assert.equal(renderer.inits, 1, 'both attempts stop at the probe');
+    assert.equal(bannerShown(), true);
+});
+
+// --- Giving up on WebGPU: WebGL2 is one reload away -------------------------
+webgl2 = true;
+await quiet(async () => {
+    // Start screen: nothing to lose, so the page goes there by itself.
+    const first = makeDevice('first');
+    await bootWebGPU([first]);
+    first.lose('unknown');
+    for (let i = 0; i < 20 && replaced.length === 0; i++) await tick();
+    assert.deepEqual(replaced, ['https://example.test/candy/?boot=explore&renderer=webgl']);
+    assert.equal(bannerShown(), false);
+});
+await quiet(async () => {
+    // In the world: ask first.
+    const first = makeDevice('first');
+    await bootWebGPU([first]);
+    gpu.markWorldEntered();
+    first.lose('unknown');
+    await tick();
+    assert.equal(await gpu.whenGraphicsRecovered(), false);
+    assert.deepEqual(replaced, []);
+    const banner = appended.find((el) => el.id === 'gpu-device-lost-banner');
+    assert.equal(banner.children[1].textContent, 'Reload with WebGL2');
+});
+webgl2 = false;
+
+// --- Rejections a loss causes are dropped; everything else gets through ------
+{
+    const err = (name, message) => Object.assign(new Error(message), { name });
+    const dropped = err('OperationError', 'Instance dropped in popErrorScope');
+    const mapAbort = err('AbortError', "Failed to execute 'mapAsync' on 'GPUBuffer': gone");
+    assert.equal(isGpuLossFollowOn(dropped, false), true, 'may arrive before device.lost');
+    assert.equal(isGpuLossFollowOn(mapAbort, true), true);
+    assert.equal(isGpuLossFollowOn(mapAbort, false), false);
+    assert.equal(isGpuLossFollowOn(err('GPUPipelineError', 'x'), true), true);
+    assert.equal(isGpuLossFollowOn(err('GPUPipelineError', 'bad WGSL'), false), false);
+    assert.equal(isGpuLossFollowOn(err('AbortError', 'fetch aborted'), true), false);
+    assert.equal(isGpuLossFollowOn(new TypeError('bug'), true), false);
+    assert.equal(isGpuLossFollowOn(undefined, true), false);
+    assert.equal(
+        isGpuLossFollowOn(
+            new GraphicsLostError(
+                'WebGPU device lost: A valid external Instance reference no longer exists.'
+            ),
+            true
+        ),
+        false,
+        'the startup failure itself still reaches the error screen'
+    );
+
+    const filters = windowListeners.filter((l) => l.type === 'unhandledrejection');
+    assert.equal(filters.length, 1, 'installed once, at module load');
+    const fire = (reason) => {
+        const seen = { prevented: false, stopped: false };
+        filters[0].fn({
+            reason,
+            preventDefault: () => (seen.prevented = true),
+            stopImmediatePropagation: () => (seen.stopped = true),
+        });
+        return seen;
+    };
+    const before = window.__gpuContext.lossRejections;
+    assert.deepEqual(fire(dropped), { prevented: true, stopped: true });
+    assert.deepEqual(fire(new TypeError('bug')), { prevented: false, stopped: false });
+    assert.equal(window.__gpuContext.lossRejections, before + 1, 'counted, not logged');
+}
 
 // --- WebGPU: losses that keep coming back go to the banner ------------------
 await quiet(async () => {

@@ -80,6 +80,7 @@ Exports: `scene`, `camera`, `renderer`, `player`, `addCameraShake`
 #### `/src/core` — Core Systems
 
 - **`main.ts`**: Entry point, initialization pipeline, loading screen
+- **`cycle-lighting.ts`**: the one source of the day cycle's sky, fog and light values: `getCycleState()` blends `PALETTE`, this adds sun and moon height; rain and storm tints go on top
 - **`game-loop.ts`**: Animation loop, frame timing, delta calculations; runs the frame through the `SystemScheduler` (`scheduler/`), with systems declared in `game-loop-systems.ts`. Phases, the fixed step and how to register a system: `docs/ARCHITECTURE.md`
 - **`hud.ts`**: Heads-up display, day/night toggle, theme updates
 - **`config.ts`**: Global configuration (colors, physics bounds, grid settings)
@@ -102,6 +103,7 @@ Related modules live in folders. A folder's `index.ts` is its public surface, bu
 - **`composer/`**: The grove composer (lazy `composer` chunk, loaded once a music stone exists): the music stone's pattern editor and proximity playback through the generative engine. Patterns are `params.pattern` on the stone (`world/document/grove-pattern.ts`), edited by `compose` commands. See `docs/GROVE_COMPOSER.md`
 - **`authoring/`**: In-world build mode (lazy `authoring` chunk; `B` toggles via `build-mode-lazy.ts`). Edits are `world-commands.ts` commands through `edit-history.ts`; those two files sit here but ship in `save-ui`, because save slots replay them. See `docs/AUTHORING.md`
 - **`net/`**: Presence and shared worlds (lazy `net` chunk, which also holds supabase-js): publish/open `?world=` links, live co-editing (`world-sync-protocol.ts`, last-writer-wins per entity), the `validate-world` write path. Schema, RLS and the edge function are in `supabase/`. See `docs/SHARED_WORLDS.md`
+- **`dream-map/`**: The Dream Map (in progress): `map-projection.ts` so far. Explored ground is `world/document/reveal-grid.ts`, live as `WorldDocumentSession.mist`. See `docs/DREAM_MAP.md`
 - **`performance-budget/`**: Performance monitoring and alerts
 - **`interaction.ts`**: Clickable objects, inventory, UI responses
 - **`accessibility.ts`**: The accessibility engine: remappable keys, colour-blind modes, UI scale, motion reduction, announcer integration. The settings menu is `src/ui/accessibility-menu*.ts`; both load in the lazy `accessibility-ui` chunk. See `docs/ACCESSIBILITY.md`
@@ -113,6 +115,7 @@ Related modules live in folders. A folder's `index.ts` is its public surface, bu
 - **`gpu-context.ts`**: The single owner of adapter/device creation; everything else borrows the one `GPUDevice` (`docs/WEBGPU_CONTEXT.md`)
 - Materials and TSL shader nodes (`materials.ts`, `material-types.ts`), local and clustered lights, irradiance probes, shadow softness
 - Frame services: culling (`culling/`), dynamic resolution, viewport sizing, shader warmup, device-loss recovery, frame hitch counter
+- **`quality-governor*.ts`**, **`quality-levers.ts`**: steps quality down or up from real frame times on every backend (lazy `quality-governor` chunk; off in automation). Each lever's setting has this one writer. See `docs/QUALITY_GOVERNOR.md`
 - The post-processing pipeline is in `src/foliage/` (below), not here
 
 #### `/src/foliage` — Content Creation
@@ -302,6 +305,20 @@ npm run budget:check  # Verify chunk size constraints
 - `npm run test:supabase-rls`: migration + advisor-style lints + every RLS policy on a plain Postgres (`PGHOST`… ; skipped without one)
 - `npm run check:net-chunk` (after `vite build`): single-player boot never reaches the `net` chunk or supabase-js
 
+### Day cycle and post-FX tests
+
+- `npm run test:cycle-lighting`: steps all 960 s of the day cycle, with rain and storm; every light and opacity inside `CYCLE_LIGHT_RANGES`, no jump between steps
+- `npm run test:postfx-upscale`: FSR 1 runs after tone mapping, and only below full resolution
+
+### Shader warmup test
+
+- `npm run test:warmup-live` (after `npm run build`, needs Chromium; not in `test:fast`): boots like a player's browser and fails when the first frame compiles more than 2 programs (`window.__shaderCompiles`). See `docs/WEBGPU_CONTEXT.md` ("Shader warmup")
+
+### Frame sanity (`npm run test:frame-sanity`)
+
+- Draws the Core world in headless Chromium (WebGL2 and WebGPU, day and night) and checks frame statistics: not white, not black, sky and ground differ, night darker than day, no flashing. Runs on PRs that touch `src/**` (`frame-sanity.yml`), not in `test:fast`. Needs `npm run build:ci` first; `-- webgl night` runs one combination. Frames land in `smoke-artifacts/frame-sanity/`
+- `npm run test:frame-stats` (in `test:fast`): each check goes red on a synthetic bad frame. Limits: `tests/support/frame-stats.mjs`. See `docs/CI_CONTRACT.md`
+
 ### WASM Physics Test (`npm run test:wasm`)
 
 - Verifies particle physics stays within world bounds
@@ -460,12 +477,14 @@ npm run optimize        # Apply all optimizations (experimental)
 - **Architecture**: `docs/ARCHITECTURE.md` — Frame phases, system registration, the fixed step, entity ownership
 - **Chunks and budget**: `docs/APP_CHUNK_SPLIT.md` — the `manualChunks` layout, accepted cycles, size budget
 - **CI**: `docs/CI_CONTRACT.md` — what each gate runs and catches
+- **Quality governor**: `docs/QUALITY_GOVERNOR.md` — Frame-time driven quality steps, the levers, the settings switch and `?governor=`
 - **Progression**: `docs/PROGRESSION.md` — Unlocks, their item sources and effects, adding one
 - **Grove composer**: `docs/GROVE_COMPOSER.md` — Music stones, the pattern model, `compose` commands, voices and cues
 - **Input**: `docs/INPUT.md` — Actions, contexts, adding a binding, rebinding
 - **Authoring**: `docs/AUTHORING.md` — Build mode, world commands, the WorldDocument command log
 - **Shared worlds**: `docs/SHARED_WORLDS.md` — Publishing, share links, the co-editing protocol and conflict model, RLS
 - **Music Garden**: `docs/MUSIC_GARDEN.md` — The garden DSP engine (AudioWorklet + C++), patches, event transports, timing, and the planned flora slices
+- **Dream Map**: `docs/DREAM_MAP.md` — Explored ground, how it is stored, the map projection, and what is not built yet
 - **Rainbow**: `docs/RAINBOW_OPTICS.md` — The optical model (bow angles, dispersion, scattering table) behind the sky rainbow, and when it forms
 - **Tests**: `tests/README.md` — Detailed test documentation
 - **Copilot Instructions**: `.github/copilot-instructions.md` — Visual style, materials, TSL usage

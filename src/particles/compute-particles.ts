@@ -45,7 +45,8 @@ import {
     type Renderer,
 } from 'three/webgpu';
 import { getCIAdjustedCount } from '../core/config.ts';
-import { isAutomation } from '../core/platform/run-mode.ts';
+import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
+import { isWorldReducedForAutomation } from '../core/platform/run-mode.ts';
 import {
     uTime,
     uAudioLow,
@@ -83,6 +84,7 @@ import {
     ComputeSystemCollection,
 } from './compute-particles-types.ts';
 import { CPUParticleSystem } from './cpu-particle-system.ts';
+import { activeParticleCount } from '../systems/performance-budget/systems-budget.ts';
 
 // ⚡ OPTIMIZATION: Fast approximations for Math.sin and Math.cos
 function fastSin(x: number): number {
@@ -138,7 +140,8 @@ export class ComputeParticleSystem {
     public type: ComputeParticleType;
     public count: number;
 
-    private buffers: ParticleBuffers;
+    /** Unset on WebGL2, where `cpuFallback` owns the particles. */
+    private buffers!: ParticleBuffers;
     private config: ComputeParticleConfig;
     private computePipeline: GPUComputePipeline | null = null;
     private renderPipeline: GPURenderPipeline | null = null;
@@ -149,6 +152,8 @@ export class ComputeParticleSystem {
     private cpuFallback: CPUParticleSystem | null = null;
     private particleBuffer: GPUBuffer | null = null;
     private nextSpawnIndex: number = 0;
+    /** Slots dispatched and drawn on the GPU path (`activeParticleCount`). */
+    private activeCount = 0;
     private unsubscribeDeviceLost: (() => void) | null = null;
     private unsubscribeDeviceRestored: (() => void) | null = null;
     private deviceLost: boolean = false;
@@ -192,7 +197,7 @@ export class ComputeParticleSystem {
         this.count = config.count || 10000;
 
         // Check CI bypass here
-        if (isAutomation() && (config.type === 'berries' || config.type === 'gem_sparks')) {
+        if (isWorldReducedForAutomation() && (config.type === 'berries' || config.type === 'gem_sparks')) {
             console.log(
                 `[ComputeParticles] Stub mode activated for ${config.type} in CI/test (headless memory limit)`
             );
@@ -200,6 +205,18 @@ export class ComputeParticleSystem {
             this.buffers = this.createBuffers();
             this.initializeParticleBuffers();
             this.mesh = this.createMesh();
+            this.mesh.userData.computeParticleSystem = this;
+            this.initPromise = Promise.resolve();
+            return;
+        }
+
+        // No compute on WebGL2. Decide now, not when the device lookup rejects:
+        // callers put `mesh` in the scene straight away, so a late swap would
+        // leave the never-simulated GPU points behind as a static box.
+        // (`navigator.gpu` says nothing about which backend is rendering.)
+        if (getPlatformCapabilities().backend === 'webgl2') {
+            this.cpuFallback = new CPUParticleSystem(config);
+            this.mesh = this.cpuFallback.mesh;
             this.mesh.userData.computeParticleSystem = this;
             this.initPromise = Promise.resolve();
             return;
@@ -621,15 +638,8 @@ export class ComputeParticleSystem {
                 this.mesh.visible = true;
             })
             .catch(() => {
-                // As when the first init fails: the CPU tier takes over. The mesh
-                // is already in the scene by now, so the new one takes its place.
-                const hidden = this.mesh;
-                const parent = hidden.parent;
+                // As when the first init fails: the CPU tier takes over.
                 this.initCPUFallback();
-                if (parent) {
-                    parent.remove(hidden);
-                    parent.add(this.mesh);
-                }
                 console.warn(`[ComputeParticles] ${this.type} fell back to CPU after device loss`);
             });
     }
@@ -637,10 +647,18 @@ export class ComputeParticleSystem {
     private initCPUFallback(): void {
         this.cpuFallback = new CPUParticleSystem(this.config);
         this.cpuFallback.setAttractors(this.lastAttractors);
-        // Replace mesh with CPU fallback mesh
-        this.mesh.geometry.dispose();
-        (this.mesh.material as THREE.Material).dispose();
+        // Replace mesh with CPU fallback mesh. The old one is usually in the scene
+        // by now, so the new one has to take its place there too.
+        const old = this.mesh;
+        const parent = old.parent;
+        old.geometry.dispose();
+        (old.material as THREE.Material).dispose();
         this.mesh = this.cpuFallback.mesh;
+        this.mesh.userData.computeParticleSystem = this;
+        if (parent) {
+            parent.remove(old);
+            parent.add(this.mesh);
+        }
         this.usingGPU = false;
     }
 
@@ -743,7 +761,8 @@ export class ComputeParticleSystem {
     ): void {
         this.uniforms.deltaTime = deltaTime;
         this.uniforms.time = performance.now() * 0.001;
-        this.uniforms.count = this.count;
+        // The shader skips indices past this: the last workgroup is not full.
+        this.uniforms.count = this.activeSlots();
         this.uniforms.boundsX = this.config.bounds?.x || 100;
         this.uniforms.boundsY = this.config.bounds?.y || 20;
         this.uniforms.boundsZ = this.config.bounds?.z || 100;
@@ -810,8 +829,10 @@ export class ComputeParticleSystem {
         seed?: number;
     }): number {
         if (this.usingGPU && this.device && this.particleBuffer) {
-            const i = this.nextSpawnIndex;
-            this.nextSpawnIndex = (this.nextSpawnIndex + 1) % this.count;
+            // Only drawn slots, so a burst stays visible at a lower density.
+            const active = this.activeSlots();
+            const i = this.nextSpawnIndex % active;
+            this.nextSpawnIndex = (i + 1) % active;
 
             const vec3ArraySize = this.count * 16;
             const f32ArraySize = this.count * 4;
@@ -876,6 +897,11 @@ export class ComputeParticleSystem {
             return this.cpuFallback.spawn(options);
         }
         return -1;
+    }
+
+    /** Slots in use at the current particle density. */
+    private activeSlots(): number {
+        return this.config.keepAllSlots ? this.count : activeParticleCount(this.count);
     }
 
     public kill(index: number): void {
@@ -952,7 +978,22 @@ export class ComputeParticleSystem {
             const passEncoder = commandEncoder.beginComputePass();
             passEncoder.setPipeline(this.computePipeline!);
             passEncoder.setBindGroup(0, this.bindGroup!);
-            passEncoder.dispatchWorkgroups(Math.ceil(this.count / 64));
+            const active = this.activeSlots();
+            if (active !== this.activeCount) {
+                // A retired slot keeps its life: clear it, or an old burst comes
+                // back when the density does. Lives follow two vec3 arrays.
+                const previous = this.activeCount || this.count;
+                if (active < previous) {
+                    this.device.queue.writeBuffer(
+                        this.particleBuffer!,
+                        this.count * 32 + active * 4,
+                        new Float32Array(previous - active)
+                    );
+                }
+                this.activeCount = active;
+                this.mesh.geometry.setDrawRange(0, active);
+            }
+            passEncoder.dispatchWorkgroups(Math.ceil(active / 64));
             passEncoder.end();
             this.device.queue.submit([commandEncoder.finish()]);
 
@@ -1058,7 +1099,7 @@ export function createComputePollen(config: PollenConfig = {}): ComputeParticleS
  * @returns ComputeParticleSystem instance
  */
 export function createComputeBerries(config: BerryConfig = {}): ComputeParticleSystem {
-    if (isAutomation()) {
+    if (isWorldReducedForAutomation()) {
         return new ComputeParticleSystem({
             type: 'berries',
             count: 1,
@@ -1074,6 +1115,8 @@ export function createComputeBerries(config: BerryConfig = {}): ComputeParticleS
         center: config.center || new THREE.Vector3(0, 20, 0),
         sizeRange: config.sizeRange || { min: 0.08, max: 0.15 },
         ...config,
+        // Falling berries are collectible, and each holds its slot's index.
+        keepAllSlots: true,
     });
 }
 
@@ -1114,7 +1157,7 @@ export function createComputeSparks(config: SparkConfig = {}): ComputeParticleSy
  * Tiny additive motes that drift on noise and twinkle to gem_canopy music bindings.
  */
 export function createComputeGemSparks(config: GemSparkConfig = {}): ComputeParticleSystem {
-    if (isAutomation()) {
+    if (isWorldReducedForAutomation()) {
         return new ComputeParticleSystem({
             type: 'gem_sparks',
             count: 1,

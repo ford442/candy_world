@@ -179,10 +179,12 @@ function withGraphics(graphics) {
     );
     assert.match(deferred, /isWebGLNodeBackend/);
     assert.match(deferred, /useViewportPulseOverlays/);
-    // Warmup compiles the real scene (real target, pipelines kept), not 1×1 clones.
-    assert.match(warmup, /compileAsync\(scene, camera\)/);
+    // Warmup runs the frame's own render path, not 1×1 clones, and not Three's
+    // compileAsync(), whose shaders the nested scene pass cannot reuse (#2242).
+    assert.match(warmup, /pipeline\.render\(\)/);
+    assert.doesNotMatch(warmup, /\.compileAsync\(\w/);
     assert.doesNotMatch(warmup, /new THREE\.RenderTarget\(/);
-    assert.match(webgpuPost, /compileTarget/);
+    assert.match(webgpuPost, /renderScene/);
     // The scene pass asks for its own MSAA rather than inheriting renderer.samples,
     // and only in msaa mode.
     assert.match(
@@ -191,7 +193,10 @@ function withGraphics(graphics) {
     );
     // Post-AA runs on the tone-mapped image, without a second colour transform.
     assert.match(webgpuPost, /outputColorTransform = false/);
-    assert.match(webgpuPost, /fxaa\(display\)/);
+    assert.match(webgpuPost, /const image = rtt\(display\)/);
+    assert.match(webgpuPost, /fxaa\(image\)/);
+    // FSR 1 takes that finished image too, never the linear scene pass.
+    assert.doesNotMatch(webgpuPost, /fsr1\(scenePass/);
 }
 
 console.log('postfx tests passed');

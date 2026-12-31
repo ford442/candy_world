@@ -106,6 +106,11 @@ export function createMoon(): THREE.Group {
     faceGroup.lookAt(0, 0, 100); // Face forward
     group.add(faceGroup);
 
+    // At 350 units the fog would paint the whole moon in the sky's colour.
+    group.traverse((o) => {
+        if (o instanceof THREE.Mesh) (o.material as MeshStandardNodeMaterial).fog = false;
+    });
+
     // Store state
     group.userData.isMoon = true;
     group.userData.originalPosition = new THREE.Vector3(); // Set when added

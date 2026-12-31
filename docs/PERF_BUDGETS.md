@@ -71,6 +71,10 @@ budgets are authoritative on real GPUs only.
 - The smoke test keeps ignoring GPU frame time. Do not add an FPS assertion to
   it; a red smoke run on a software rasteriser tells you nothing about the
   budget.
+- Shader compiles are asserted by count, which is the same on every GPU:
+  `npm run test:warmup-live` reads `window.__shaderCompiles`
+  ([`WEBGPU_CONTEXT.md`](./WEBGPU_CONTEXT.md), "Shader warmup"). It is not in
+  any workflow yet.
 
 ---
 

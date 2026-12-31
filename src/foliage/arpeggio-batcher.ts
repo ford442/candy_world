@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-    color, float, uniform, vec3, positionLocal, sin, cos, mix, uv, varying,
+    color, float, uniform, vec3, positionGeometry, positionLocal, sin, cos, mix, uv, varying,
     smoothstep, attribute, positionWorld, If, vec4, varyingProperty
 } from 'three/tsl';
 import { camera } from '../core/camera-ref.ts';
@@ -27,6 +27,7 @@ import {
     applyStandardDeformation,
     createJuicyRimLight,
     createStandardNodeMaterial,
+    instanceMatrixNode,
     uAudioHigh,
     uPlayerPosition,
     applyBaseContactAO,
@@ -199,7 +200,9 @@ export class ArpeggioFernBatcher extends InstancedBatcher<THREE.Object3D> {
 
         const frondAngle = attribute('aFrondAngle', 'float');
         const frondTilt = attribute('aFrondTilt', 'float'); // 0.2
-        const pos = positionLocal; // Vertex Position in Fern Local Space
+        // Fern local space. Not positionLocal: that already has the instance matrix
+        // applied, and curling it swung every frond around the world origin.
+        const pos = positionGeometry;
 
         // We need to un-rotate the vertex to apply the curl in canonical space (Z-aligned)
         // Inverse of: Translate(0, 0.4, 0) -> RotateY(angle) -> RotateX(tilt)
@@ -304,8 +307,12 @@ export class ArpeggioFernBatcher extends InstancedBatcher<THREE.Object3D> {
             isFrondAttr
         );
 
-        // Interaction (Bending)
-        const withWind = applyStandardDeformation(pulsedPos);
+        // Place the curled fern, then bend by height above its own base
+        const fernMatrix = instanceMatrixNode().toVar();
+        const placedPos = fernMatrix.mul(vec4(pulsedPos, 1.0)).xyz.toVar();
+        const withWind = applyStandardDeformation(placedPos, {
+            height: placedPos.y.sub(fernMatrix.mul(vec4(0.0, 0.0, 0.0, 1.0)).y),
+        });
 
         // Bobbing (Unfurl bounce)
         const bob = instanceUnfurl.mul(0.2);

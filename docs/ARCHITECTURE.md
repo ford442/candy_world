@@ -28,16 +28,16 @@ instance `animate()` runs (`scheduler/frame-scheduler.ts`).
 Phases run in this order. Within a phase, systems run in registration order
 unless `after` / `before` say otherwise.
 
-| Phase         | What belongs here                                                                  | Systems today                                                                                                                      |
-| ------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `input`       | Device reads, raycasts, clamping the player to streamed terrain                    | `input-actions`, `interaction`, `chunk-streaming`                                                                                  |
-| `fixed`       | Deterministic simulation at `fixedDt` (1/60 s), 0–5 times per frame                | `player-physics`                                                                                                                   |
-| `simulate`    | The render-side view of the fixed state, then variable-step simulation             | `player-view`, `rigid-bodies`, `fauna`, `entity-behaviors`, `sugar-caves-traversal`, `presence`, `gameplay`                        |
-| `animate`     | Things that read the settled sim: sky, weather, lighting, foliage, particles, rigs | `beat-pulse`, `sky-weather-lighting`, `foliage`, `particles`, `firefly-visibility`, `impacts`, `dandelion-seeds`, `hero-animation` |
-| `audio`       | Pushing this frame's world state into the music engine                             | `generative-audio-context`, `living-score`, `garden-sequencer`                                                                     |
-| `render-prep` | Post-FX uniforms, camera handoff, GPU compute dispatch                             | `postfx-uniforms`, `explore-camera`, `gpu-compute`                                                                                 |
-| `postfx`      | The render                                                                         | `render`                                                                                                                           |
-| `ui`          | DOM work that must see the rendered frame                                          | none yet (the HUD still updates inside `gameplay`)                                                                                 |
+| Phase         | What belongs here                                                                  | Systems today                                                                                               |
+| ------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `input`       | Device reads, raycasts, clamping the player to streamed terrain                    | `input-actions`, `interaction`, `chunk-streaming`                                                           |
+| `fixed`       | Deterministic simulation at `fixedDt` (1/60 s), 0–5 times per frame                | `player-physics`                                                                                            |
+| `simulate`    | The render-side view of the fixed state, then variable-step simulation             | `player-view`, `rigid-bodies`, `fauna`, `entity-behaviors`, `sugar-caves-traversal`, `presence`, `gameplay` |
+| `animate`     | Things that read the settled sim: sky, weather, lighting, foliage, particles, rigs | `beat-pulse`, `sky-weather-lighting`, `foliage`, `particles`, `firefly-visibility`, `hero-animation`        |
+| `audio`       | Pushing this frame's world state into the music engine                             | `generative-audio-context`, `living-score`, `garden-sequencer`                                              |
+| `render-prep` | Post-FX uniforms, camera handoff, GPU compute dispatch                             | `postfx-uniforms`, `explore-camera`, `gpu-compute`                                                          |
+| `postfx`      | The render                                                                         | `render`                                                                                                    |
+| `ui`          | DOM work that must see the rendered frame                                          | none yet (the HUD still updates inside `gameplay`)                                                          |
 
 `tests/fixtures/frame-order.json` pins the resolved order, frame source first.
 `npm run test:scheduler` fails on any change, and also fails if `animate()`
@@ -259,6 +259,15 @@ props. A port supplies `createMesh`, `writeRecord` and `step`; the base owns:
 - **LOD and dispose.** `setLod(factor)` → `onLod`; `dispose()` frees every
   geometry, material (unless `userData.preventMaterialDispose`) and attribute,
   detaches the meshes, and leaves the batcher refillable.
+
+**Vertex deformation runs after instancing.** three applies the instance matrix
+to `positionLocal` before `positionNode`, so on an instanced mesh
+`positionLocal.y` is altitude, and scaling or rotating `positionLocal` pivots on
+the world origin. Deform `positionGeometry` and place it with
+`instanceMatrixNode()` (`material-core/instance-space.ts`), and pass the height
+above the plant's base to `applyStandardDeformation(pos, { height })`. The shared
+bend is clamped to `MAX_BEND_HEIGHT` either way. Check:
+`npm run test:instance-space`.
 
 Every batcher is updated by one frame system, `instanced-batchers` (animate,
 after `foliage` and `particles`), so a port registers nothing. A batcher that

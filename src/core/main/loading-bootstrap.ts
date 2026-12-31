@@ -1,5 +1,10 @@
 import { initDebugPanelIfNeeded } from '../../debug/index.ts';
-import { getGpuContext } from '../../rendering/gpu-context.ts';
+import {
+    describeGraphicsLoss,
+    getGpuContext,
+    onGpuDeviceLost,
+    whenGraphicsRecovered,
+} from '../../rendering/gpu-context.ts';
 import { initializeSaveSystemIntegration } from '../../systems/save-integration-lazy.ts';
 import { installSnowballEntry } from '../../systems/snowball/lazy.ts';
 import { initAnalyticsDebugIfNeeded } from '../../ui/analytics-debug-lazy.ts';
@@ -65,13 +70,7 @@ export function runLoadingBootstrap(): LoadingBootstrapResult {
     installSnowballEntry();
 
     installRuntimeErrorOverlay();
-    window.addEventListener('unhandledrejection', (event) => {
-        // After boot, runtime-error-overlay.ts owns uncaught errors: the world
-        // is running, so a late rejection must not claim "Startup failed".
-        if ((window as { __sceneReady?: boolean }).__sceneReady === true) return;
-        const err = event.reason;
-        const msg = err instanceof Error ? err.message : String(err ?? 'Unknown error');
-        console.error('[Bootstrap] Unhandled rejection during startup:', err);
+    const showStartupFailure = (msg: string): void => {
         // A fatal screen (WebGPU hard-fail or an earlier error) already
         // explains the fault; don't stack a second message on it.
         if (!markBootFatal()) return;
@@ -95,6 +94,22 @@ export function runLoadingBootstrap(): LoadingBootstrapResult {
                 fallback.appendChild(p);
             }
         }
+    };
+    window.addEventListener('unhandledrejection', (event) => {
+        // After boot, runtime-error-overlay.ts owns uncaught errors: the world
+        // is running, so a late rejection must not claim "Startup failed".
+        if ((window as { __sceneReady?: boolean }).__sceneReady === true) return;
+        const err = event.reason;
+        const msg = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+        console.error('[Bootstrap] Unhandled rejection during startup:', err);
+        showStartupFailure(msg);
+    });
+    // A loss that recovery could not fix leaves boot with nothing to draw on.
+    onGpuDeviceLost(() => {
+        void whenGraphicsRecovered().then((ok) => {
+            if (ok || (window as { __sceneReady?: boolean }).__sceneReady === true) return;
+            showStartupFailure(describeGraphicsLoss());
+        });
     });
 
     setProfilerGpuContextSource(getGpuContext);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attribute, positionLocal, mix, color, float, sin, varyingProperty } from 'three/tsl';
+import { attribute, normalLocal, positionLocal, mix, color, float, sin, varyingProperty } from 'three/tsl';
 import { runGpuPlantPose, shouldUseGpuPlantPose } from '../compute/gpu-plant-pose.ts';
 import { camera } from '../core/camera-ref.ts';
 import { InstancedBatcher } from '../core/batcher/instanced-batcher.ts';
@@ -199,8 +199,10 @@ export class FlowerBatcher {
             // --- PALETTE: Petal Breathing Animation ---
             // Add subtle procedural life to petals, slightly offsetting based on local coordinates
             const phaseOffset = positionLocal.x.add(positionLocal.y).add(positionLocal.z).mul(5.0);
-            const petalBreath = sin(uTime.mul(2.0).add(phaseOffset)).mul(0.05).add(1.0);
-            const petalDeformation = posFinal.mul(petalBreath);
+            // Along the normal, not a scale: posFinal is already placed by the instance
+            // matrix, so scaling it streaked petals along the line to the world origin.
+            const petalBreath = sin(uTime.mul(2.0).add(phaseOffset)).mul(0.01);
+            const petalDeformation = posFinal.add(normalLocal.normalize().mul(petalBreath));
 
             const mat = CandyPresets.Velvet(0xFFFFFF, {
                 colorNode: instanceColor, // Use instance color

@@ -48,12 +48,8 @@ import {
     SKY_ISLANDS,
     obstaclesData,
 } from './generation-utils.ts';
+import { fetchChunkIndex, getLoadedMap, matchChunkIndex } from './loaded-map.ts';
 import type { LoadedCandyMap } from './map-loader.ts';
-import {
-    clearMapMusicContext,
-    deriveMapMusicContext,
-    setMapMusicContext,
-} from './map-music-context.ts';
 import { plantOnSurface, sampleGroundY } from './placement-utils.ts';
 import { getReport, reset as resetSpawnTracker } from './spawn-tracker.ts';
 import { animatedFoliage, entities, foliageGroup, worldGroup } from './state.ts';
@@ -65,15 +61,23 @@ import {
     PLAY_SPAWN_RADIUS_CHUNKS,
     PLAY_WORLD_SIZE,
 } from './world-extent.ts';
-import { setMapMetadataSeed } from './world-seed.ts';
+import {
+    adoptWorldPreparation,
+    cancelWorldPreparation,
+    type PreparedWorld,
+} from './world-preparation.ts';
 
-let loadedMapPromise: Promise<LoadedCandyMap> | null = null;
 /** What initWorld built, so a start-screen path change can add or drop pieces. */
 let builtOutdoorSetpieces = false;
 let builtSkyClouds = false;
 let builtFireflyCount = 0;
 let builtGrassCapacity = 0;
 let builtGrassMeshes: THREE.Object3D[] = [];
+
+/** False after a Lobby boot, until Enter on another path builds the lake and terrain. */
+export function isOutdoorSetBuilt(): boolean {
+    return builtOutdoorSetpieces;
+}
 
 type DecoratorStreamerMod = typeof import('./decorator-streamer.ts');
 let decoratorStreamerMod: DecoratorStreamerMod | null = null;
@@ -148,43 +152,6 @@ function wireBiomeRegions(loadedMap: LoadedCandyMap): void {
 }
 const PLAY_SPAWN_ENTITY_CAP = 96;
 
-function invalidateLoadedMap(): void {
-    loadedMapPromise = null;
-    clearMapMusicContext();
-}
-
-async function getLoadedMap(): Promise<LoadedCandyMap> {
-    if (!loadedMapPromise) {
-        const { getMapSourceFromUrl, loadMap } = await import('./map-loader.ts');
-        const defaultSource = new URL('../../assets/map.json', import.meta.url).href;
-        const source = getMapSourceFromUrl(defaultSource);
-        loadedMapPromise = loadMap(source)
-            .catch(async (error) => {
-                if (source === defaultSource) throw error;
-                console.warn(
-                    `[MapLoader] Failed to load "${source}", falling back to default map.`,
-                    error
-                );
-                return loadMap(defaultSource);
-            })
-            .then((loaded) => {
-                setMapMetadataSeed(loaded.data.metadata?.seed, loaded.data.metadata?.version);
-                setMapMusicContext(deriveMapMusicContext(loaded.data));
-                return loaded;
-            });
-    }
-    return loadedMapPromise;
-}
-
-if (typeof window !== 'undefined') {
-    void import('./map-loader.ts').then(({ getMapSourceFromUrl, setupMapHotReload }) => {
-        setupMapHotReload(getMapSourceFromUrl('./assets/map.json'), () => {
-            invalidateLoadedMap();
-            console.log('[MapLoader] Map asset changed, cache invalidated.');
-        });
-    });
-}
-
 // --- Scene Setup ---
 export async function initWorld(
     scene: THREE.Scene,
@@ -230,8 +197,8 @@ export async function initWorld(
         builtGrassCapacity = world.grassCapacity;
     }
 
-    // Use CPU fallback for fireflies during startup. GPU compute init is async but can hang
-    // on systems with partial WebGPU support; the CPU path is safe and fast enough for 150 particles.
+    // Vertex-animated fireflies, not the compute system: GPU compute init is async and can hang
+    // on systems with partial WebGPU support, and 150 need no simulation.
     if (FEATURE_FLAGS.fireflies && world.fireflyCount > 0) {
         const fireflies = createIntegratedFireflies({
             count: world.fireflyCount,
@@ -330,8 +297,13 @@ export async function generateMap(
 ): Promise<void> {
     const generationToken = bumpWorldGenerationToken();
     (window as any).__currentWorldGenerationToken = generationToken;
-    resetSpawnTracker();
-    setActiveChunkStreamer(null);
+    startPhase('World Adopt');
+    let prepared = await adoptWorldPreparation(bootPath);
+    endPhase('World Adopt');
+    if (!prepared) {
+        resetSpawnTracker();
+        setActiveChunkStreamer(null);
+    }
     const { resetDecoratorStreamer } = await decoratorStreamer();
     resetDecoratorStreamer();
     performance.mark('candy:map-generation-start');
@@ -339,9 +311,14 @@ export async function generateMap(
     // Kick the chunk-index fetch off in parallel with the map fetch (both are
     // simple GETs against static assets) so the play path's critical section
     // only pays for the slower of the two, not both serialized.
-    const chunkIndexPromise =
-        bootPath === 'play' ? import('./map-loader.ts').then((m) => m.loadMapChunkIndex()) : null;
+    const chunkIndexPromise = bootPath === 'play' && !prepared ? fetchChunkIndex() : null;
     const loadedMap = await getLoadedMap();
+    if (prepared && prepared.loadedMap !== loadedMap) {
+        // The map asset was hot-reloaded on the start screen.
+        prepared = null;
+        resetSpawnTracker();
+        setActiveChunkStreamer(null);
+    }
     wireBiomeRegions(loadedMap);
     console.log(
         `[World] Loading map (${loadedMap.source}) with ${loadedMap.entities.length} entities... (bootPath=${bootPath})`
@@ -357,7 +334,8 @@ export async function generateMap(
             generationToken,
             chunkSize,
             onProgress,
-            chunkIndexPromise!
+            prepared,
+            chunkIndexPromise
         );
     } else {
         await generateMapExplorePath(
@@ -397,38 +375,37 @@ async function generateMapPlayPath(
     generationToken: number,
     chunkSize: number,
     onProgress: WorldProgressCallback | undefined,
-    chunkIndexPromise: Promise<import('./map-loader.ts').MapChunkIndex | null>
+    prepared: PreparedWorld | null,
+    chunkIndexPromise: Promise<import('./map-loader.ts').MapChunkIndex | null> | null
 ): Promise<void> {
     startPhase('Map Streaming Phase 1 (Spawn Chunk)');
     console.time('[World] play-spawn-chunk');
-    let chunkIndex = await chunkIndexPromise;
-    // A stale index (map.json edited without re-running generate:chunk-index)
-    // silently drops entities whose ids no longer resolve — fall back to the
-    // bounding-box query path instead of trusting a mismatched index.
-    if (chunkIndex && chunkIndex.entityCount !== loadedMap.entities.length) {
-        console.warn(
-            `[World] Chunk index stale (index has ${chunkIndex.entityCount} entities, ` +
-                `loaded map has ${loadedMap.entities.length}) — run "npm run generate:chunk-index". ` +
-                'Falling back to bounding-box chunk queries for this session.'
+    let spawned: number;
+    if (prepared) {
+        // Spawned while the start screen was up; only the hand-over is left.
+        prepared.streamer.startStreaming();
+        spawned = prepared.streamer.spawnRingCount;
+    } else {
+        const chunkIndex = matchChunkIndex(
+            await (chunkIndexPromise ?? fetchChunkIndex()),
+            loadedMap
         );
-        chunkIndex = null;
+        const streamer = new ChunkStreamer(loadedMap, weatherSystem, chunkIndex);
+        setActiveChunkStreamer(streamer);
+        spawned = await streamer.loadSpawnPlayable(PLAY_SPAWN_RADIUS_CHUNKS, PLAY_SPAWN_ENTITY_CAP);
     }
-    const streamer = new ChunkStreamer(loadedMap, weatherSystem, chunkIndex);
-    setActiveChunkStreamer(streamer);
-    const spawned = await streamer.loadSpawnPlayable(
-        PLAY_SPAWN_RADIUS_CHUNKS,
-        PLAY_SPAWN_ENTITY_CAP
-    );
+    const preparedCount = prepared?.preparedCount ?? 0;
     console.timeEnd('[World] play-spawn-chunk');
     endPhase('Map Streaming Phase 1 (Spawn Chunk)');
     try {
-        (window as any).__playSpawnCount = spawned;
+        window.__playSpawnCount = spawned;
+        window.__enterSpawnCount = spawned - preparedCount;
     } catch {
         /* non-browser */
     }
     console.log(
-        `[World] Play boot: spawned ${spawned} entities in spawn chunk ` +
-            `(${chunkIndex ? `indexed, ${chunkIndex.entityCount} total` : 'bounding-box fallback, no index'}).`
+        `[World] Play boot: ${spawned} entities in the spawn ring, ` +
+            `${preparedCount} of them prepared on the start screen.`
     );
 
     // NOTE: no initDiscoveryForFoliage() call here — ChunkStreamer registers
@@ -1015,6 +992,12 @@ export async function populateWorld(
 ): Promise<WorldMode> {
     const currentToken = bumpWorldGenerationToken();
     console.log(`[World] Starting populateWorld() in ${mode} mode`);
+    // generateMap() adopts a preparation (or cancels one for another path) and
+    // resets the tracker itself; Core and Lobby never use one.
+    if (mode !== 'FULL' || options?.lobby) {
+        cancelWorldPreparation();
+        resetSpawnTracker();
+    }
 
     // Fast Full Mode: apply aggressive population reduction on top of user config
     if (options?.fastPopulation) {
@@ -1066,6 +1049,7 @@ export async function populateWorld(
     } catch (error) {
         console.error('[World] Full population failed. Falling back from FULL to CORE.', error);
         delete (window as any).__fastPopulationOverride;
+        cancelWorldPreparation();
         await generateCoreWorld(weatherSystem, onProgress);
         console.log('[World] populateWorld() recovered in CORE mode after FULL failure');
         return 'CORE';

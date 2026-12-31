@@ -515,7 +515,7 @@ Cross-Origin-Embedder-Policy: require-corp
 3. **Visual Regression** (`tools/visual-regression/`)
     - Playwright-based screenshot comparison
     - Run via `pnpm run test:visual` inside `tools/visual-regression/`
-    - GitHub Actions workflow (`.github/workflows/visual-regression.yml`) runs on pushes to `main`/`develop` and PRs to `main`
+    - Local only: there is no workflow and no committed baseline. The picture check in CI is the frame check below
     - Supports viewpoints (`spawn`, `lake`, `forest`) and quality tiers (`medium`, `high`)
 
 4. **Accessibility Tests** (`tests/accessibility-test.ts`)
@@ -531,9 +531,13 @@ Cross-Origin-Embedder-Policy: require-corp
 7. **Plant Pose Machine** (`tests/plant-pose-machine.test.ts`, `npm run test:plant-pose`, in `test:fast`)
     - ADSR plant pose machine: attack/release ramps, day/night bias, per-instance isolation
 
+8. **Frame sanity** (`tests/frame-sanity.mjs`, `npm run test:frame-sanity`; needs `npm run build:ci` first)
+    - Draws the Core world in headless Chromium, WebGL2 and WebGPU, day and night, and checks frame statistics: not white, not black, sky and ground differ, night darker than day, no flashing
+    - The checks themselves are in `tests/support/frame-stats.mjs`, proven red by `npm run test:frame-stats` (in `test:fast`)
+
 ### CI / GitHub Actions
 
-- **Visual Regression**: Triggered on `src/**`, `assets/**`, or workflow changes. Uploads diffs/reports as artifacts. Baselines are updated manually via PRs.
+- **Frame sanity** (`.github/workflows/frame-sanity.yml`): runs on PRs that touch `src/**`, `assembly/**`, `index.html`, `vite.config.js` or the lockfile. Uploads the frames on failure. See `docs/CI_CONTRACT.md`.
 - pnpm is used in CI for dependency installation.
 
 ---

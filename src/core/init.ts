@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import type { UniformNode } from 'three/webgpu';
-import { color, uniform, uv, float, smoothstep } from 'three/tsl';
+import { uniform, uv, float, materialOpacity, smoothstep } from 'three/tsl';
 import { WebGPURenderer, MeshBasicNodeMaterial } from 'three/webgpu';
 import { createCrescendoFogNode, uFogNear, uFogFar } from '../foliage/sky.ts';
 import { ensureOutputColorSpace } from '../rendering/color-spaces.ts';
@@ -11,6 +11,7 @@ import {
     armGpuContext,
     extendedRangeConfigured,
     grantedOptionalFeatures,
+    onGpuDeviceRestored,
     probeWebGPU,
     settleWebGLContext,
     timestampQueryGranted,
@@ -23,14 +24,17 @@ import {
     type GpuProbeResult,
 } from '../rendering/gpu-context.ts';
 import { attachProbeDebug, initIrradianceProbes } from '../rendering/irradiance-probes.ts';
+import { keepLightOrder, type LightingLike } from '../rendering/light-order.ts';
 import { initLocalLights } from '../rendering/lights.ts';
 import {
     isWebGLBackendRenderer,
     resolveRendererBackend,
     type RendererBackend,
 } from '../rendering/renderer-mode.ts';
+import { countShaderCompiles } from '../rendering/shader-compiles.ts';
 import { applyShadowSoftness } from '../rendering/shadow-softness.ts';
 import { installViewport } from '../rendering/viewport.ts';
+import { isWebGL2Available } from '../rendering/webgl2-available.ts';
 import { getInitialFogDistances } from '../systems/environment/atmosphere-fog.ts';
 import { getGroundHeight } from '../systems/ground-system.ts';
 import {
@@ -120,11 +124,11 @@ export interface SceneInitResult {
     fallbackReason: string | null;
     ambientLight: THREE.HemisphereLight;
     sunLight: THREE.DirectionalLight;
-    sunGlow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-    sunCorona: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+    sunGlow: THREE.Mesh<THREE.PlaneGeometry, MeshBasicNodeMaterial>;
+    sunCorona: THREE.Mesh<THREE.PlaneGeometry, MeshBasicNodeMaterial>;
     lightShaftGroup: THREE.Group;
-    sunGlowMat: THREE.MeshBasicMaterial;
-    coronaMat: THREE.MeshBasicMaterial;
+    sunGlowMat: MeshBasicNodeMaterial;
+    coronaMat: MeshBasicNodeMaterial;
     uShaftOpacity: UniformNode<'float', number>;
 }
 
@@ -199,18 +203,10 @@ export interface CreateRendererResult {
 }
 
 /** Probe stages that already claimed a `webgpu` context on the world canvas. */
-const STAGES_HOLDING_WEBGPU_CONTEXT = new Set(['configure', 'pipeline']);
+const STAGES_HOLDING_WEBGPU_CONTEXT = new Set(['configure', 'pipeline', 'present']);
 
-function isWebGL2Available(): boolean {
-    try {
-        const gl = document.createElement('canvas').getContext('webgl2');
-        if (!gl) return false;
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return true;
-    } catch {
-        return false;
-    }
-}
+/** A failed `present` took the GPU channel down; how long to wait for its replacement. */
+const GPU_CHANNEL_RESTART_MS = 3000;
 
 /**
  * A canvas holds one context type for life. When the probe got as far as
@@ -231,9 +227,10 @@ function replaceCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
  */
 async function createWebGLRenderer(
     canvas: HTMLCanvasElement,
-    reason: string
+    reason: string,
+    waitMs = 0
 ): Promise<WebGPURenderer> {
-    if (!isWebGL2Available()) {
+    if (!(await isWebGL2Available(waitMs))) {
         throw new WebGPUUnavailableError(
             'webgl',
             `WebGL2 is unavailable too (${reason}) — this browser cannot render the world`
@@ -322,7 +319,11 @@ export async function createRenderer(
             ? replaceCanvas(canvas)
             : canvas;
         return {
-            renderer: await createWebGLRenderer(target, reason),
+            renderer: await createWebGLRenderer(
+                target,
+                reason,
+                err.stage === 'present' ? GPU_CHANNEL_RESTART_MS : 0
+            ),
             mode: 'webgl',
             requested: preference,
             fallbackReason: reason,
@@ -376,6 +377,13 @@ export async function initScene(): Promise<SceneInitResult> {
         refreshStartupCapabilities({ forceWebGL: true });
     }
 
+    keepLightOrder((renderer as unknown as { lighting: LightingLike }).lighting);
+    // window.__shaderCompiles, on this device and on any that replaces it.
+    const countCompiles = () =>
+        countShaderCompiles(renderer.backend as Parameters<typeof countShaderCompiles>[0]);
+    countCompiles();
+    onGpuDeviceRestored(countCompiles);
+
     // Backend, adapter and granted features are known now: freeze the platform
     // capabilities (after armGpuContext, which seeds the light-load hint).
     const platformCaps = initPlatformCapabilities({
@@ -394,7 +402,7 @@ export async function initScene(): Promise<SceneInitResult> {
     const initialFog = getInitialFogDistances();
 
     // TSL-driven Crescendo Fog (WebGPURenderer — WGSL or GLSL node backend)
-    scene.fogNode = createCrescendoFogNode(color(PALETTE.day.fog));
+    scene.fogNode = createCrescendoFogNode();
     // Standard fog kept for all renderers — distances derived from camera constants
     scene.fog = new THREE.Fog(PALETTE.day.fog, initialFog.near, initialFog.far);
     uFogNear.value = initialFog.near;
@@ -497,33 +505,29 @@ export async function initScene(): Promise<SceneInitResult> {
     // can never gain it. No-op on `low` / CI / ?gi=off.
     if (initIrradianceProbes(scene, getGroundHeight)) attachProbeDebug(scene);
 
-    // Enhanced Sun Glow with dynamic corona effect
-    const sunGlowMat = new THREE.MeshBasicMaterial({
-        color: 0xffe599, // Warmer golden glow
-        transparent: true,
-        opacity: 0.25,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-    });
-    const sunGlow = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), sunGlowMat);
-    sunGlow.position.copy(sunLight.position.clone().normalize().multiplyScalar(400));
-    sunGlow.lookAt(0, 0, 0);
-    scene.add(sunGlow);
-
-    // Add additional corona layer for more dramatic effect
-    const coronaMat = new THREE.MeshBasicMaterial({
-        color: 0xfff4d6, // Soft cream white
-        transparent: true,
-        opacity: 0.15,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-    });
-    const sunCorona = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), coronaMat);
-    sunCorona.position.copy(sunLight.position.clone().normalize().multiplyScalar(390));
-    sunCorona.lookAt(0, 0, 0);
-    scene.add(sunCorona);
+    // Sun glow and corona: additive, soft-edged discs on the sky (never a hard sun
+    // disk). Unfogged: past the fog's end a fogged one is a square of fog colour.
+    const createSunDisc = (hex: number, size: number, distance: number) => {
+        const material = new MeshBasicNodeMaterial({
+            color: hex,
+            transparent: true,
+            opacity: 0, // The game loop sets it from the cycle.
+            blending: THREE.AdditiveBlending,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            fog: false,
+        });
+        const fromCentre = uv().sub(0.5).length().mul(2.0);
+        const falloff = float(1.0).sub(fromCentre).clamp(0.0, 1.0).pow(float(2.0));
+        material.opacityNode = materialOpacity.mul(falloff);
+        const disc = new THREE.Mesh(new THREE.PlaneGeometry(size, size), material);
+        disc.position.copy(sunLight.position.clone().normalize().multiplyScalar(distance));
+        disc.lookAt(0, 0, 0);
+        scene.add(disc);
+        return { disc, material };
+    };
+    const { disc: sunGlow, material: sunGlowMat } = createSunDisc(0xffe599, 80, 400);
+    const { disc: sunCorona, material: coronaMat } = createSunDisc(0xfff4d6, 150, 390);
 
     // Add light shafts/god rays for sunrise/sunset drama
     const lightShaftGroup = new THREE.Group();

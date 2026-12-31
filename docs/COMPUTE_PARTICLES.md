@@ -520,10 +520,10 @@ and pick CPU or GPU for you. `createIntegratedFireflies` is what
 ```typescript
 import { createIntegratedFireflies } from '../particles/index.ts';
 
-// GPU compute when WebGPU is available, CPU fallback otherwise
+// GPU compute when WebGPU is available, else the vertex-animated mesh
 scene.add(createIntegratedFireflies({ count: 150, areaSize: 100 }));
 
-// Force the CPU path
+// What the world uses: the vertex-animated mesh on every backend (foliage/fireflies.ts)
 scene.add(createIntegratedFireflies({ count: 150, useCompute: false }));
 ```
 

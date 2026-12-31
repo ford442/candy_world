@@ -28,6 +28,7 @@ import {
     type UniformNode,
 } from 'three/webgpu';
 import { getCelestialState } from '../core/cycle.ts';
+import { getPlatformCapabilities } from '../core/platform/capabilities.ts';
 import { burstCandyDebris } from '../foliage/candy-debris-batcher.ts';
 import { spawnImpact } from '../foliage/impacts.ts';
 import {
@@ -373,10 +374,13 @@ class ProjectilePool {
         }
 
         let needsStateUpdate = false;
+        // With no compute pass (WebGL2), these CPU positions are what gets drawn.
+        const cpuDriven = !getPlatformCapabilities().computeAvailable;
 
         for (let i = 0; i < MAX_PROJECTILES; i++) {
             const p = this.projectiles[i];
             if (!p.active) continue;
+            if (cpuDriven) needsStateUpdate = true;
 
             // CPU Proxy Simulation (Keeps track of where particles are for collisions)
             p.position.addScaledVector(p.velocity, dt);
@@ -561,11 +565,15 @@ function getProjectilePool(): ProjectilePool {
 
 let initialized = false;
 
+/** Put the projectile pool in the scene, once. */
+export function addBlasterToScene(scene: THREE.Scene) {
+    if (initialized) return;
+    getProjectilePool().addToScene(scene);
+    initialized = true;
+}
+
 export function fireRainbow(scene: THREE.Scene, origin: THREE.Vector3, direction: THREE.Vector3) {
-    if (!initialized) {
-        getProjectilePool().addToScene(scene);
-        initialized = true;
-    }
+    addBlasterToScene(scene);
     getProjectilePool().fire(origin, direction);
 }
 
@@ -580,10 +588,7 @@ export function updateBlaster(
     const isDay = celestial.sunIntensity > 0.5;
 
     // Ensure pool is in scene (safety)
-    if (!initialized) {
-        getProjectilePool().addToScene(scene);
-        initialized = true;
-    }
+    addBlasterToScene(scene);
 
     getProjectilePool().update(dt, scene, weatherSystem, isDay, renderer);
 }

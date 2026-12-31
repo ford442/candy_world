@@ -35,6 +35,7 @@ import type { FaunaSpecies } from '../systems/fauna/types.ts';
 import { unregisterWalkableCloudPlatform } from '../systems/ground-system.ts';
 import { unregisterPhysicsCave } from '../systems/physics/index.ts';
 import { debugHooks } from '../utils/debug-hooks.ts';
+import { obstaclesData } from './generation-utils.ts';
 import { entities, type DespawnContext } from './state.ts';
 
 /**
@@ -151,7 +152,11 @@ const TEARDOWN: Record<TeardownClass, Teardown> = {
         }
     },
     simpleFlower: (obj) => simpleFlowerBatcher.removeInstance(obj),
-    flower: (obj) => flowerBatcher.removeInstance(obj),
+    flower: (obj) => {
+        flowerBatcher.removeInstance(obj);
+        // A prism rose bush is typed 'flower' but draws through the tree batcher.
+        treeBatcher.removeInstance(obj);
+    },
     tree: (obj) => {
         treeBatcher.removeInstance(obj);
         // A bubble willow planted by the Gem Canopy decorator (attachGemFruits)
@@ -210,6 +215,14 @@ for (const evictionClass of Object.keys(TEARDOWN) as TeardownClass[]) {
         onDespawn: (_id, obj, ctx) => teardown(obj, ctx),
     });
 }
+// safeAddFoliage records an obstacle footprint next to the registry entry.
+entities.registerKind('obstacle', {
+    onDespawn: (_id, obj) => {
+        const { x, z } = obj.position;
+        const i = obstaclesData.findIndex((o) => o.x === x && o.z === z);
+        if (i !== -1) obstaclesData.splice(i, 1);
+    },
+});
 // No safe removal path: despawn refuses these and leaves them untouched.
 entities.registerKind(evictionKind('never'), { pinned: true });
 

@@ -1,5 +1,6 @@
-import { runBootStage } from '../../debug/index.ts';
+import { DEBUG_STAGES, isStageGatingActive, runBootStage } from '../../debug/index.ts';
 import { initFaunaDebug } from '../../debug/tools-stub.ts';
+import { markWorldEntered } from '../../rendering/gpu-context.ts';
 import { isWebGLLiteMode } from '../../rendering/webgl-debug.ts';
 import { initFaunaSystem } from '../../systems/fauna/index.ts';
 import { globalLoadingManager } from '../../systems/loading-manager.ts';
@@ -31,18 +32,17 @@ import { showToast } from '../../utils/toast.ts';
 import { initCloudPlacer } from '../../world/cloud-placer-lazy.ts';
 import { loadWorldDocumentAfterWorldLoad } from '../../world/document/lazy.ts';
 import type { WorldMode } from '../../world/generation-utils.ts';
-import { populateWorld } from '../../world/generation.ts';
+import { isOutdoorSetBuilt, populateWorld } from '../../world/generation.ts';
 import { initSkyIslandDebug, rebuildSkyIslandDebug } from '../../world/sky-island-graph.ts';
-import {
-    reset as resetSpawnTracker,
-    getReport as getSpawnReport,
-} from '../../world/spawn-tracker.ts';
+import { getReport as getSpawnReport } from '../../world/spawn-tracker.ts';
 import { entities } from '../../world/state.ts';
+import { prepareWorld } from '../../world/world-preparation.ts';
 import {
     applyAwakenedPersistenceAfterWorldLoad,
     initDeferredVisuals,
     runDeferredWarmup,
 } from '../deferred-init.ts';
+import { renderGate } from '../render-gate.ts';
 import { getStartupCapabilities, refreshStartupCapabilities } from '../startup/capabilities.ts';
 import {
     loadStartupProfile,
@@ -56,6 +56,7 @@ import {
 } from '../startup-profile.ts';
 import type { MainContext } from './context.ts';
 import { camera, renderer, scene } from './exports.ts';
+import { holdView, warmSpawnView } from './shader-warmup.ts';
 
 function yieldFrame(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, 50));
@@ -127,7 +128,9 @@ export function setupStartScreen(ctx: MainContext): void {
                     instructions,
                     { skipAutoFocus: true }
                 );
-                const title = instructions.querySelector('#instructions-title') as HTMLElement | null;
+                const title = instructions.querySelector(
+                    '#instructions-title'
+                ) as HTMLElement | null;
                 if (title) {
                     title.focus({ preventScroll: true });
                 }
@@ -163,6 +166,18 @@ export function setupStartScreen(ctx: MainContext): void {
         );
     };
 
+    let worldGenerated = false;
+    let isGenerating = false;
+
+    /** Build what Enter will need while the player is still on this screen. */
+    const prepareSelectedWorld = () => {
+        if (isGenerating || worldGenerated || !ctx.weatherSystem) return;
+        if (window.__sceneReady !== true) return;
+        // ?preset= boots that never generate the world must not prepare one.
+        if (isStageGatingActive() && !DEBUG_STAGES.worldGeneration) return;
+        prepareWorld(profile.path, ctx.weatherSystem, { outdoorSetBuilt: isOutdoorSetBuilt() });
+    };
+
     const applyPath = (path: StartupPath) => {
         // Keep the in-memory session path even when URL would re-force it on load.
         profile = { ...profile, path };
@@ -177,6 +192,7 @@ export function setupStartScreen(ctx: MainContext): void {
         }
         (window as any).__startupProfile = profile;
         syncProfileUi();
+        prepareSelectedWorld();
     };
 
     if (fullWorldToggle) {
@@ -214,9 +230,6 @@ export function setupStartScreen(ctx: MainContext): void {
         console.warn('[Startup] WebGL lite mode — Play path (spawn chunk) recommended');
     }
 
-    let worldGenerated = false;
-    let isGenerating = false;
-
     const getGenerationLabel = (path: StartupPath) => {
         if (path === 'core') return 'Generating core world...';
         if (path === 'lobby') return 'Building lobby room...';
@@ -233,6 +246,7 @@ export function setupStartScreen(ctx: MainContext): void {
         isGenerating = true;
         ctx.worldGenerationActive = true;
         console.log('[Startup] Entering world...', profile);
+        markWorldEntered();
 
         startButton.disabled = true;
         startButton.setAttribute('aria-busy', 'true');
@@ -255,6 +269,7 @@ export function setupStartScreen(ctx: MainContext): void {
 
         let activeWorldMode: WorldMode = requestedMode;
 
+        const releaseView = holdView(ctx);
         const worldGenResult = await runBootStage('worldGeneration', async () => {
             const previewMushroom = (window as any).previewMushroom;
             if (typeof previewMushroom !== 'undefined' && previewMushroom) {
@@ -274,9 +289,9 @@ export function setupStartScreen(ctx: MainContext): void {
             showModeBadge(requestedMode, profile);
 
             loadingScreen.show();
+            renderGate.throttle(() => loadingScreen.isCovering());
             loadingScreen.startPhase('map-generation');
             loadingScreen.updateProgress(0, getGenerationLabel(profile.path));
-            resetSpawnTracker();
 
             let lastAnnounced = -1;
             startPhase('Map Generation');
@@ -364,7 +379,14 @@ export function setupStartScreen(ctx: MainContext): void {
 
             initPresenceFromOptIn(scene, camera, renderer);
 
+            await warmSpawnView(ctx);
+            // A held view skips drawing, so let go before asking for the frame below.
+            releaseView();
+
             loadingScreen.updateProgress(100, 'World generation complete!');
+            // The canvas still shows a throttled frame: draw the finished world first.
+            renderGate.release();
+            await renderGate.nextFrame();
             loadingScreen.completePhase('map-generation');
             loadingScreen.hide();
 
@@ -373,13 +395,16 @@ export function setupStartScreen(ctx: MainContext): void {
             }
 
             announce('World generated. Welcome to Candy World.', 'assertive');
+        }).finally(() => {
+            releaseView();
+            renderGate.release();
         });
 
-        if (!worldGenResult.success) {
-            throw new Error(worldGenResult.error || 'World generation failed');
-        }
-
         try {
+            if (!worldGenResult.success) {
+                throw new Error(worldGenResult.error || 'World generation failed');
+            }
+
             if (
                 ctx.inputSystem &&
                 ctx.inputSystem.session &&
@@ -471,7 +496,7 @@ export function setupStartScreen(ctx: MainContext): void {
                     void runBootStage('deferredVisuals', () => {
                         console.log('[Deferred] Loading celestial bodies and aurora...');
                         startPhase('Deferred Visuals Init');
-                        initDeferredVisuals();
+                        void initDeferredVisuals();
                         endPhase('Deferred Visuals Init');
                     });
                 },
@@ -481,7 +506,7 @@ export function setupStartScreen(ctx: MainContext): void {
                 id: 'shader_warmup',
                 priority: 90,
                 execute: () => {
-                    runDeferredWarmup(scene, camera, renderer, ctx.postProcessing?.compileTarget);
+                    runDeferredWarmup(scene, camera, renderer, ctx.postProcessing);
                 },
             });
 
@@ -527,5 +552,7 @@ export function setupStartScreen(ctx: MainContext): void {
         void whenSceneReady().then(() => {
             if (!isGenerating && !worldGenerated) void enterWorld();
         });
+    } else {
+        void whenSceneReady().then(prepareSelectedWorld);
     }
 }

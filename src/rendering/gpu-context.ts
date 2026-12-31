@@ -45,6 +45,7 @@
 
 import { setGpuPrefersLightWorldLoad } from '../core/config/runtime.ts';
 import { GPU_OPTIONAL_FEATURES, type GpuOptionalFeature } from '../core/platform/capabilities.ts';
+import { isAutomation } from '../core/platform/run-mode.ts';
 import { readUserAgent } from '../core/platform/user-agent.ts';
 import type { BackendRecipe, RecoverableRenderer, RecoveryHost } from './device-recovery.ts';
 import {
@@ -62,7 +63,9 @@ import {
     type GpuCanvasConfig,
     type GpuHdrReport,
 } from './gpu-context-policy.ts';
+import { swallowGpuLossRejections } from './gpu-loss-errors.ts';
 import type { RendererBackend } from './renderer-mode.ts';
+import { isWebGL2Available } from './webgl2-available.ts';
 
 // The request/configuration policy is pure and lives in `gpu-context-policy.ts`;
 // re-exported so this module's public surface is unchanged. This file still
@@ -226,13 +229,24 @@ let gpuErrors: GpuErrorRecord[] = [];
 let contextRestored = false;
 
 // --- Recovery (the loop itself is `device-recovery.ts`, a lazy chunk) -------
-let recoveryTiming = { retryMs: 1000, restoreTimeoutMs: 10_000 };
+let recoveryTiming = {
+    retryMs: 1000,
+    restoreTimeoutMs: 10_000,
+    settleMs: 10_000,
+    webgl2WaitMs: 3000,
+};
 /** The renderer whose loss is being watched; recovery rebuilds it in place. */
 let lossRenderer: RecoverableRenderer | null = null;
 let backendRecipe: BackendRecipe | null = null;
 /** The loss being settled: recovery, or the banner. */
 let recovery: Promise<boolean> | null = null;
 let recoveredAt: number[] = [];
+/** Devices this page destroyed itself; any other loss is a fault. */
+let destroyedByPage = new WeakSet<GPUDevice>();
+/** The player is in the world, so a reload would cost them something. */
+let worldEntered = false;
+/** Rejections dropped by `gpu-loss-errors.ts` because a loss caused them. */
+let lossRejections = 0;
 /** Set by `?debug_lose_device` just before it destroys the device on purpose. */
 let simulatedLoss = false;
 /** WebGL2: settles when the browser hands the context back. */
@@ -299,6 +313,7 @@ export type GpuProbeStage =
     | 'canvas'
     | 'configure'
     | 'pipeline'
+    | 'present'
     | 'renderer'
     /** WebGPU failed *and* the WebGL2 fallback could not start either. */
     | 'webgl';
@@ -529,6 +544,48 @@ export function probeWebGPU(canvas: HTMLCanvasElement): Promise<GpuProbeResult> 
     return probePromise;
 }
 
+/** Past this the GPU is busy, not broken: boot goes on. */
+const PRESENT_TIMEOUT_MS = 2000;
+
+/**
+ * Draw one cleared frame into the swap chain and wait for the GPU to finish it.
+ * Resolves with what went wrong, or null.
+ *
+ * Creating the device, configuring the canvas and compiling compute all succeed
+ * on a browser whose compositor cannot share an image with WebGPU (headless or
+ * software Chromium without a matching ANGLE/Vulkan pair). The first presented
+ * frame is what kills the GPU channel, and with it the device.
+ */
+async function presentProbeFrame(device: GPUDevice, ctx: GPUCanvasContext): Promise<string | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        const encoder = device.createCommandEncoder({ label: 'webgpu-probe-present' });
+        encoder
+            .beginRenderPass({
+                colorAttachments: [
+                    {
+                        view: ctx.getCurrentTexture().createView(),
+                        loadOp: 'clear',
+                        storeOp: 'store',
+                    },
+                ],
+            })
+            .end();
+        device.queue.submit([encoder.finish()]);
+        return await Promise.race([
+            device.queue.onSubmittedWorkDone().then(() => null),
+            device.lost.then((info) => `device lost: ${info?.message || info?.reason}`),
+            new Promise<null>((resolve) => {
+                timer = setTimeout(() => resolve(null), PRESENT_TIMEOUT_MS);
+            }),
+        ]);
+    } catch (err) {
+        return describeError(err);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function runProbe(canvas: HTMLCanvasElement): Promise<GpuProbeResult> {
     const browser = describeBrowser();
     let adapter: GPUAdapter | null = null;
@@ -692,6 +749,13 @@ async function runProbe(canvas: HTMLCanvasElement): Promise<GpuProbeResult> {
         // reported (and the device destroyed) a second time.
         if (err instanceof WebGPUUnavailableError) throw err;
         return fail('pipeline', `compute pipeline creation failed: ${describeError(err)}`, err);
+    }
+
+    // 7 — one presented frame. Automation runs never present (the frame loop
+    // skips rendering there), so a harness browser that cannot is still usable.
+    if (!isAutomation()) {
+        const problem = await presentProbeFrame(device, ctx);
+        if (problem) return fail('present', `could not present a frame: ${problem}`);
     }
 
     const features = describeFeatures(adapter, requiredFeatures, device);
@@ -998,14 +1062,21 @@ function routeRendererLoss(renderer: unknown): void {
 
 function registerDeviceLost(device: GPUDevice, renderer: unknown): void {
     // Every loss stops rendering. A fault (driver reset, GPU process crash,
-    // `reason: 'unknown'`) is worth a new device; `reason: 'destroyed'` is
-    // not: nothing in the app destroys the shared device (compute and
-    // particles release their own buffers and leave it alone), so a destroy
-    // means something tore it down on purpose. `?debug_lose_device` marks the
-    // destroy it does so that it exercises recovery all the same.
+    // `reason: 'unknown'`) is worth a new device; a `destroy()` called in this
+    // page is not: nothing in the app destroys the shared device (compute and
+    // particles release their own buffers and leave it alone), so something
+    // tore it down on purpose. The reason alone does not tell the two apart:
+    // Chromium also reports `destroyed` when its GPU channel dies.
+    // `?debug_lose_device` marks the destroy it does so that it exercises
+    // recovery all the same.
+    const destroy = device.destroy.bind(device);
+    device.destroy = () => {
+        destroyedByPage.add(device);
+        destroy();
+    };
     device.lost
         .then((info: GPUDeviceLostInfo) => {
-            const recoverable = info?.reason !== 'destroyed' || simulatedLoss;
+            const recoverable = !destroyedByPage.has(device) || simulatedLoss;
             simulatedLoss = false;
             stopRenderer(renderer);
             handleGraphicsLost(info?.message || info?.reason || 'unknown reason', recoverable);
@@ -1120,8 +1191,9 @@ function handleGraphicsLost(message: string, recoverable: boolean): void {
 
 /**
  * After a loss: rebuild the renderer in place (`device-recovery.ts`, a lazy
- * chunk; two attempts), or show the reload banner when the loss is not
- * recoverable or both attempts fail.
+ * chunk; two attempts). When the loss is not recoverable or recovery gives up,
+ * a page still on the start screen reloads on WebGL2 and any other gets the
+ * reload banner.
  */
 async function settleLoss(what: string, message: string, recoverable: boolean): Promise<boolean> {
     // The lost listeners (CPU tiers) run first.
@@ -1134,7 +1206,16 @@ async function settleLoss(what: string, message: string, recoverable: boolean): 
     } catch (err) {
         console.warn(`[GPUContext] Recovery could not run: ${describeError(err)}`);
     }
-    if (!ok) rec?.showGraphicsStoppedBanner(`${what} lost: ${message}`);
+    if (!ok && rec) {
+        const leaving = rec.stopGraphics(`${what} lost: ${message}`, {
+            offerWebGL2:
+                context.backend === 'webgpu' &&
+                (await isWebGL2Available(recoveryTiming.webgl2WaitMs)),
+            autoReload: recoverable && !worldEntered && !isAutomation(),
+        });
+        // The page is unloading: neither recovered nor failed.
+        if (leaving) return new Promise<never>(() => {});
+    }
     recovery = null;
     publishGpuContext();
     if (ok) {
@@ -1164,6 +1245,7 @@ function recoveryHost(renderer: RecoverableRenderer): RecoveryHost<GpuProbeResul
         recoveredAt,
         retryMs: recoveryTiming.retryMs,
         restoreTimeoutMs: recoveryTiming.restoreTimeoutMs,
+        settleMs: recoveryTiming.settleMs,
         probe: async (canvas) => {
             probePromise = null;
             const lostContext = context;
@@ -1202,6 +1284,17 @@ function recoveryHost(renderer: RecoverableRenderer): RecoveryHost<GpuProbeResul
 export function onGpuDeviceRestored(listener: () => void): () => void {
     deviceRestoredListeners.add(listener);
     return () => deviceRestoredListeners.delete(listener);
+}
+
+/** Call when the player starts the world: from here a fatal loss asks before reloading. */
+export function markWorldEntered(): void {
+    worldEntered = true;
+}
+
+/** One line naming the loss, for the startup error screen. */
+export function describeGraphicsLoss(): string {
+    const what = context.backend === 'webgl' ? 'WebGL2 context' : 'WebGPU device';
+    return `${what} lost: ${context.lostReason ?? 'the browser dropped its GPU connection'}`;
 }
 
 /** Settles with the outcome of the loss in flight (true when there is none). */
@@ -1387,6 +1480,7 @@ export function publishGpuContext(): void {
         contextRestored,
         recovering: recovery !== null,
         recoveries: recoveredAt.length,
+        lossRejections,
         errors: { count: gpuErrorCount, recent: gpuErrors.slice() },
     };
 }
@@ -1430,20 +1524,34 @@ export function __resetGpuContextForTests(): void {
     backendRecipe = null;
     recovery = null;
     recoveredAt = [];
+    destroyedByPage = new WeakSet();
+    worldEntered = false;
+    lossRejections = 0;
     simulatedLoss = false;
     contextRestoredSignal = null;
     resolveContextRestored = null;
     deviceRestoredListeners.clear();
 }
 
-/** Test hook: shorten the recovery retry delay and the WebGL restore wait. */
+/** Test hook: shorten the recovery retry delay, the WebGL restore wait and the settle time. */
 export function __setRecoveryTimingForTests(timing: {
     retryMs: number;
     restoreTimeoutMs: number;
+    settleMs?: number;
 }): void {
-    recoveryTiming = { ...timing };
+    recoveryTiming = { settleMs: 0, webgl2WaitMs: 0, ...timing };
 }
 
 // Make the (unavailable) context visible even before boot completes, so the
 // smoke tests can always read `window.__gpuContext`.
 publishGpuContext();
+
+// At module load, so it is registered ahead of the startup, overlay and
+// analytics rejection handlers (they run in registration order).
+swallowGpuLossRejections(
+    () => context.lost,
+    () => {
+        lossRejections++;
+        publishGpuContext();
+    }
+);

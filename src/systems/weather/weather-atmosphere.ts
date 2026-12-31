@@ -3,16 +3,19 @@
 
 import * as THREE from 'three';
 import type { VisualState } from '../../audio/audio-system.ts';
-import { CYCLE_DURATION, DURATION_SUNRISE, DURATION_DAY, DURATION_SUNSET, DURATION_PRE_DAWN, CONFIG } from '../../core/config.ts';
+import {
+    CYCLE_DURATION,
+    DURATION_SUNRISE,
+    DURATION_DAY,
+    DURATION_SUNSET,
+    DURATION_PRE_DAWN,
+    CONFIG,
+} from '../../core/config.ts';
 import { chargeBerries, shakeBerriesLoose, updateGlobalBerryScale } from '../../foliage/berries.ts';
 import { uSkyDarkness, uTwilight, uCrescendoFogDensity, uFogNear, uFogFar } from '../../foliage/sky.ts';
 import { syncFogTelemetryFromScene } from '../environment/atmosphere-fog.ts';
 import { WeatherState } from './weather-types.ts';
 import type { WeatherSystem } from './weather.ts';
-
-
-// Scratch objects
-const _scratchBlack = new THREE.Color(0x000000);
 
 export class AtmosphereManager {
     private weatherSystem: WeatherSystem;
@@ -57,8 +60,9 @@ export class AtmosphereManager {
             return (cyclePos - twilightStart) / duration;
         }
 
-        if (cyclePos >= nightStart && cyclePos < CYCLE_DURATION - DURATION_SUNRISE) {
-            // Night (roughly) - Check for pre-dawn fade
+        if (cyclePos >= nightStart) {
+            // Night, then the pre-dawn fade: all of it, so the glow reaches 0 at
+            // sunrise instead of dropping from half to nothing on the way
             const dawnStart = CYCLE_DURATION - DURATION_PRE_DAWN;
 
             if (cyclePos >= dawnStart) {
@@ -70,12 +74,7 @@ export class AtmosphereManager {
             return 1.0; // Full Night Glow
         }
 
-        // Sunrise buffer
-        if (cyclePos < DURATION_SUNRISE) {
-            return 0.0;
-        }
-
-        return 0.0;
+        return 0.0; // Sunrise
     }
 
     /**
@@ -86,10 +85,10 @@ export class AtmosphereManager {
     }
 
     /**
-     * Apply darkness logic based on celestial state
+     * Night darkness from the moon and clouds. The sky and fog apply it in the shader, and
+     * the game loop mirrors it onto `scene.fog`: the fog colour has one writer, there.
      */
     applyDarknessLogic(celestial: any, moonPhase: number): void {
-        const scene = this.weatherSystem.scene;
         const cloudDensity = this.weatherSystem.cloudDensity;
         
         const nightFactor = celestial.moonIntensity;
@@ -97,9 +96,6 @@ export class AtmosphereManager {
         const moonDarkness = 1.0 - (moonPhase || 0) * 0.5;
         const darkness = nightFactor * densityFactor * moonDarkness * 0.95;
 
-        if (scene.fog && (scene.fog as THREE.Fog).color) {
-            (scene.fog as THREE.Fog).color.lerp(_scratchBlack, darkness);
-        }
         if (uSkyDarkness) uSkyDarkness.value = darkness;
         this.weatherSystem.darknessFactor = darkness;
     }

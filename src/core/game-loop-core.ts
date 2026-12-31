@@ -102,47 +102,11 @@ export function setCurrentShakeOffsetY(v: number) {
 
 export const baseFOV = 75;
 
-export const COLOR_STORM_SKY_TOP = new THREE.Color(0x1a1a2e);
-export const COLOR_STORM_SKY_BOT = new THREE.Color(0x2e3a59);
-export const COLOR_STORM_FOG = new THREE.Color(0x4a5568);
-export const COLOR_RAIN = new THREE.Color(0xa0b5c8);
-export const COLOR_RAIN_FOG = new THREE.Color(0xc0d0e0);
-
-// Day/night sky palette endpoints (module-scope — never allocate inside the tick).
-export const COLOR_NIGHT_SKY_TOP = new THREE.Color(0x1a2436);
-export const COLOR_NIGHT_SKY_BOT = new THREE.Color(0x0a1128);
-export const COLOR_NIGHT_FOG = new THREE.Color(0x0a1128);
-export const COLOR_DAY_SKY_TOP = new THREE.Color(0x87ceeb);
-export const COLOR_DAY_SKY_BOT = new THREE.Color(0xe0f6ff);
-export const COLOR_DAY_FOG = new THREE.Color(0xe0f6ff);
-export const COLOR_SUNRISE_SKY_BOT = new THREE.Color(0xffa07a);
-export const COLOR_SUNRISE_FOG = new THREE.Color(0xdda0dd);
-export const COLOR_SUNSET_SKY_TOP = new THREE.Color(0x483d8b);
-export const COLOR_SUNSET_SKY_BOT = new THREE.Color(0xff7f50);
-export const COLOR_SUNSET_FOG = new THREE.Color(0xffb6c1);
-export const COLOR_DEEP_NIGHT_SKY_TOP = new THREE.Color(0x0f172a);
-export const COLOR_DEEP_NIGHT_SKY_BOT = new THREE.Color(0x020617);
-export const COLOR_DEEP_NIGHT_FOG = new THREE.Color(0x020617);
-
-export const _scratchBaseSkyTop = new THREE.Color();
-export const _scratchBaseSkyBot = new THREE.Color();
-export const _scratchBaseFog = new THREE.Color();
 export const _scratchSunVector = new THREE.Vector3();
-export const _scratchLightDir = new THREE.Vector3();
 export const _scratchNormalizedSunDir = new THREE.Vector3();
 export const _scratchMoonVector = new THREE.Vector3();
 export const _shadowLightView = new THREE.Vector3();
 export const _shadowSnap = new THREE.Vector3();
-
-export let _shadowSnapCellX = Number.NaN;
-export function setShadowSnapCellX(v: number) {
-    _shadowSnapCellX = v;
-}
-
-export let _shadowSnapCellZ = Number.NaN;
-export function setShadowSnapCellZ(v: number) {
-    _shadowSnapCellZ = v;
-}
 
 export const _scratchAuroraColor = new THREE.Color();
 export const _scratchCameraForward = new THREE.Vector3();

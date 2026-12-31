@@ -102,6 +102,37 @@ export const LZString = {
 // DATABASE MANAGEMENT
 // =============================================================================
 
+const OPEN_TICK_MS = 1000;
+/** A tick this late means the main thread was blocked, so no IndexedDB event could arrive either. */
+const OPEN_TICK_LATE_MS = 250;
+/** Give up on an open after this many on-time ticks (10 s on a responsive page)... */
+const OPEN_RESPONSIVE_TICKS = 10;
+/** ...or this many ticks of any kind, so a hung open still fails on a page that is never responsive. */
+const OPEN_MAX_TICKS = 60;
+
+/**
+ * Call `onTimeout` once an IndexedDB open has had a fair chance to answer.
+ * A plain 10 s timer counts stalls: shader compiles and slow frames block the
+ * thread for longer than that, and the overdue timer then beat a success event
+ * that was already on its way. Returns a cancel function.
+ */
+function startOpenTimeout(onTimeout: () => void): () => void {
+    let onTime = 0;
+    let ticks = 0;
+    let timeoutId = 0;
+    const schedule = () => {
+        const due = performance.now() + OPEN_TICK_MS;
+        timeoutId = window.setTimeout(() => {
+            ticks++;
+            if (performance.now() - due <= OPEN_TICK_LATE_MS) onTime++;
+            if (onTime >= OPEN_RESPONSIVE_TICKS || ticks >= OPEN_MAX_TICKS) onTimeout();
+            else schedule();
+        }, OPEN_TICK_MS);
+    };
+    schedule();
+    return () => clearTimeout(timeoutId);
+}
+
 export class SaveDatabase {
     private db: IDBDatabase | null = null;
     private initPromise: Promise<void> | null = null;
@@ -111,22 +142,11 @@ export class SaveDatabase {
         
         this.initPromise = new Promise<void>((resolve, reject) => {
             const request = indexedDB.open(DB_NAME, DB_VERSION);
-            const TIMEOUT_MS = 10000; // 10 second timeout for IndexedDB
-            let timeoutId: number | null = null;
             let settled = false;
-            
-            const cleanup = () => {
-                if (timeoutId !== null) {
-                    clearTimeout(timeoutId);
-                    timeoutId = null;
-                }
-            };
-            
-            timeoutId = window.setTimeout(() => {
+            const cleanup = startOpenTimeout(() => {
                 settled = true;
-                cleanup();
-                reject(new Error(`IndexedDB open timed out after ${TIMEOUT_MS}ms`));
-            }, TIMEOUT_MS);
+                reject(new Error('IndexedDB open timed out'));
+            });
 
             request.onerror = () => {
                 if (settled) return;

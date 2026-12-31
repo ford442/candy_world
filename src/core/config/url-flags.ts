@@ -11,6 +11,8 @@ import { isAutomation } from '../platform/run-mode.ts';
 //   ?no_audio_react       — skip beat-sync and music-reactivity hooks
 //   ?no_fireflies         — skip firefly particle system
 //   ?no_grass             — skip GPU grass instancing
+//   ?no_prepare           — generate the world on Enter instead of preparing it while the
+//                           start screen is up (docs/WORLD_FOOTPRINT.md)
 //   ?no_fauna             — skip ambient fauna boids + batchers
 //   ?no_awakened          — skip durable glow for music-awakened flora (on by default;
 //                           the Sugar Caves door counts awakened flora)
@@ -23,6 +25,9 @@ import { isAutomation } from '../platform/run-mode.ts';
 //   ?photo=1              — cinematic photo mode (or ?mode=photo)
 //   ?lights=1             — show local point/spot helpers (also implied by ?debug=1)
 //   ?no_clustered         — skip Forward+ clustered local lights (tiny Three.js pool only)
+//   ?governor=0           — no quality governor: nothing steps quality down or up but
+//                           dynamic resolution (docs/QUALITY_GOVERNOR.md)
+//   ?governor=1           — run the governor in automation too, where it is off
 //   ?gi=off|on|high|debug — lightweight GI probe volume: skip / force on / force
 //                           on at high density / force on with probe gizmos
 //                           (gizmos also implied by ?debug=1)
@@ -46,6 +51,10 @@ import { isAutomation } from '../platform/run-mode.ts';
 //   ?season=autumn        — pin a season (spring|summer|autumn|winter); never saved
 //   ?seasonSpeed=N        — run the season calendar N× fast from page load
 //                           (docs/SEASONS.md)
+//
+//   ?renderInAutomation=1 — under a test harness only: draw the world, spawn all of
+//                           it and hold the player still (tests/frame-sanity.mjs).
+//                           Does nothing in a player's browser
 //
 //   ?preset=minimal       — safe mode: boot=core + safe + no_batchers, no_luminous,
 //                           no_musical, no_fauna, no_gpu_compute (expanded by the

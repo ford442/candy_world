@@ -67,12 +67,12 @@ export {
     type MaterialFallbackOptions
 } from './webgpu-limits.ts';
 
-// Shader warm-up (progressive compileAsync on the real scene)
+// Shader warm-up (rehearses the real frame, a few objects at a time)
 export {
-    compileSceneProgressively,
+    rehearseFrame,
     collectCompileSet,
     WARMUP_LAYER,
-    type CompileTarget,
-    type ProgressiveCompileOptions,
-    type ProgressiveCompileStats
+    type RehearsalOptions,
+    type RehearsalStats,
+    type RehearsedPipeline
 } from './shader-warmup.ts';

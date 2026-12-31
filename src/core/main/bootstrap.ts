@@ -4,6 +4,8 @@ import {
     installBootDebugHooks,
     reportBootHalt,
 } from '../../debug/index.ts';
+import { describeGraphicsLoss, getGpuContextSync } from '../../rendering/gpu-context.ts';
+import { GraphicsLostError, isGpuLossFollowOn } from '../../rendering/gpu-loss-errors.ts';
 import type { InteractionSystem } from '../../systems/interaction.ts';
 import { runAudioWorldPipeline } from './audio-world-pipeline.ts';
 import type { MainContext } from './context.ts';
@@ -47,6 +49,10 @@ export async function runBootstrap(): Promise<void> {
         await runWasmPipeline(ctx);
     } catch (err) {
         if (err instanceof BootHaltError) reportBootHalt(err);
+        // Name the loss, not whichever GPU promise happened to reject first.
+        if (isGpuLossFollowOn(err, getGpuContextSync().lost)) {
+            throw new GraphicsLostError(describeGraphicsLoss(), err);
+        }
         throw err;
     }
     runShaderWarmup(ctx);

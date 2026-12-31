@@ -511,8 +511,8 @@ why at the source:
   with no height falloff; the factory bends horizontally along `uWindDirection`
   with a y² falloff. It is an _additive detail layer_ stacked on
   `foliageDeformationOffset()`, not a competing sway.
-- `pollen.ts` and `dandelion-seeds.ts` — compute-pass advection of detached
-  particles, where wind is a force on a position rather than a bend on an
+- `pollen.ts` (compute pass) and `dandelion-seeds.ts` (vertex stage) — advection
+  of detached particles, where wind is a force on a position rather than a bend on an
   anchored vertex. They share the wind _uniforms_, which is the part that must
   agree.
 

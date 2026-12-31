@@ -13,13 +13,13 @@ import {
     uTime,
     applyStandardDeformation,
     createJuicyRimLight,
+    instanceMatrixNode,
     $sn,
 } from './material-core.ts';
 
 const MAX_GEYSERS = 500;
-
-/** The audio frame legacyUpdate reads: the kick channel's intensity, when the source has one. */
-type GeyserAudio = AudioData & { channels?: { kick?: { intensity?: number } } };
+/** How fast an eruption falls back (1/s): down to a tenth in under half a second. */
+const PLUME_RELEASE = 5;
 
 export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
     coreMesh!: THREE.InstancedMesh;
@@ -31,6 +31,9 @@ export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
     // Data arrays for animation
     private _offsets: Float32Array;
     private _maxHeights: Float32Array;
+    /** Eruption level 0..1 per slot: jumps up with the music, eases down. */
+    private _levels: Float32Array;
+    private _burst = false;
 
     group = new THREE.Group();
 
@@ -38,6 +41,7 @@ export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
         super('kick-drum-geyser', 'animate', MAX_GEYSERS);
         this._offsets = new Float32Array(MAX_GEYSERS);
         this._maxHeights = new Float32Array(MAX_GEYSERS);
+        this._levels = new Float32Array(MAX_GEYSERS);
         // Add dummy meshes so register works correctly before mesh is assigned
         // The base class will call createMesh on first add, but we want it up front
         this.ensureMesh();
@@ -96,13 +100,16 @@ export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
             positionLocal.z.add(jitterZ)
         );
 
+        // `positionLocal` already carries the instance matrix, so its y is altitude:
+        // droop and wind bend measure height from the geyser's own base.
+        const baseY = instanceMatrixNode().mul(vec4(0.0, 0.0, 0.0, 1.0)).y;
+        const plumeHeight = positionLocal.y.sub(baseY);
+
         // 🎨 PALETTE: Add wind sway and player interaction to the geyser plumes
-        const circadianDroop = vec3(
-            0,
-            float(-0.5).mul(uCircadianPoseOffset).mul(positionLocal.y),
-            0
-        );
-        plumeMat.positionNode = applyStandardDeformation(plumePos.add(circadianDroop));
+        const circadianDroop = vec3(0, float(-0.5).mul(uCircadianPoseOffset).mul(plumeHeight), 0);
+        plumeMat.positionNode = applyStandardDeformation(plumePos.add(circadianDroop), {
+            height: plumeHeight,
+        });
         plumeMat.colorNode = vec4(color(0xff4500), float(0.8));
 
         this.plumeMesh = this.linkMesh(new THREE.InstancedMesh(plumeGeo, plumeMat, capacity));
@@ -136,6 +143,7 @@ export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
     protected onSwap(fromSlot: number, toSlot: number): void {
         this._offsets[toSlot] = this._offsets[fromSlot];
         this._maxHeights[toSlot] = this._maxHeights[fromSlot];
+        this._levels[toSlot] = this._levels[fromSlot];
     }
 
     /**
@@ -148,14 +156,26 @@ export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
 
         this._offsets[slot] = Math.random() * 10.0;
         this._maxHeights[slot] = options.maxHeight ?? 5.0;
+        this._levels[slot] = 0;
+        // The proxy is still at the origin here; safeAddFoliage calls this once it is placed.
+        proxy.userData.onPlacement = () => this.syncPlacement(handle);
         proxy.userData.batchHandle = handle;
         proxy.userData.isBatched = true;
         proxy.userData.type = 'kick_drum_geyser';
     }
 
-    /**
-     * Update loop to animate plumes based on kick drum audio
-     */
+    private syncPlacement(handle: number): void {
+        const slot = this.slotOf(handle);
+        if (slot === undefined) return;
+        const array = this.baseMesh.instanceMatrix.array as Float32Array;
+        this.writeRecord(this.recordAt(slot)!, slot, array);
+        this.markSlotDirty(slot);
+    }
+
+    /** Erupt every geyser on the next update, whatever the music is doing. */
+    triggerErupt(): void {
+        this._burst = true;
+    }
 
     removeInstance(logicObject: THREE.Object3D): void {
         if (!logicObject) return;
@@ -174,16 +194,20 @@ export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
         // system only uploads.
     }
 
+    /** Animate the plumes from the kick, or from the sky wave while one is travelling. */
     legacyUpdate(
         _time: number,
-        _deltaTime: number,
-        audioState: GeyserAudio | null | undefined,
+        deltaTime: number,
+        audioState: AudioData | null | undefined,
         activeWave: ActiveWave | null
     ) {
+        // Consumed even with no geysers, so a cue cannot fire on one placed later.
+        const burst = this._burst ? 1 : 0;
+        this._burst = false;
         if (this.count === 0) return;
 
-        // Eruption logic is driven by the 'kick' channel (typically uAudioLow in similar batchers or audioState.kick)
-        const globalKick = audioState?.channels?.kick?.intensity || 0;
+        const globalKick = audioState?.kickTrigger || 0;
+        const release = Math.exp(-PLUME_RELEASE * deltaTime);
 
         const baseArray = this.baseMesh.instanceMatrix.array;
         const plumeArray = this.plumeMesh.instanceMatrix.array;
@@ -241,7 +265,10 @@ export class KickDrumGeyserBatcher extends InstancedBatcher<THREE.Object3D> {
                 }
             }
 
-            const targetScaleY = localKick * this._maxHeights[i] + 0.1;
+            // Rise at once, fall gently: a new wave or a decayed trigger does not snap it shut.
+            const level = Math.max(localKick, burst, this._levels[i] * release);
+            this._levels[i] = level;
+            const targetScaleY = level * this._maxHeights[i] + 0.1;
 
             const plumeM00 = plumeArray[baseIndex + 0];
             const plumeM11 = plumeArray[baseIndex + 5];

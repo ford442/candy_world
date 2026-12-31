@@ -22,18 +22,21 @@ import {
     readHdrPreference,
 } from '../core/platform/hdr-preference.ts';
 import { SCENE_PASS_SAMPLES } from '../rendering/gpu-context.ts';
-import type { CompileTarget } from '../rendering/shader-warmup.ts';
+import type { RehearsedPipeline } from '../rendering/shader-warmup.ts';
 import * as postFxUniforms from './post-processing-uniforms.ts';
 
 /** What the frame loop, photo mode, warmup and the viewport use. */
-export interface PostFxPipeline {
-    render(): void;
+export interface PostFxPipeline extends RehearsedPipeline {
     /** Called by rendering/viewport.ts after every resize / DPR change. */
     syncSize(): void;
-    /** The target the world is drawn into; absent when it is the renderer's own. */
-    compileTarget?: () => CompileTarget | null;
     /** GPU frame time (ms) from the timestamp timer; drives dynamic resolution. */
     onGpuFrameTime?: (ms: number) => void;
+    /**
+     * Stop the built-in dynamic resolution and hand the scene-pass scale to the
+     * caller (the quality governor), so one controller owns it. Absent when this
+     * pipeline has no dynamic resolution.
+     */
+    takeResolutionControl?: () => (scale: number) => void;
 }
 
 /** The backend records timestamps (timestamp-query requested and granted). */

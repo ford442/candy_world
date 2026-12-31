@@ -10,6 +10,7 @@ export type {
 export { $sf, $sn, asNode, asVec3, colorOf } from './tsl-types.ts';
 export * from './tsl-nodes.ts';
 export * from './deformation.ts';
+export { instanceMatrixNode } from './instance-space.ts';
 export * from './quality-gate.ts';
 export * from './env-map.ts';
 export * from './unified-material.ts';

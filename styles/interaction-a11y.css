@@ -98,7 +98,7 @@ button[aria-pressed='true'],
 #explore-hint {
     position: fixed;
     left: 50%;
-    bottom: 18px;
+    bottom: 88px; /* above the ability HUD */
     transform: translateX(-50%) translateY(12px);
     max-width: min(92vw, 640px);
     padding: 10px 16px;

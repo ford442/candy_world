@@ -54,7 +54,7 @@ differ between the two boots, so compare the hill edge and the stem, not the bac
 
 FXAA and SMAA work on display-referred colour, so in those modes the pipeline's own output
 transform is off (`outputColorTransform = false`) and the graph is
-`fxaa(renderOutput(composite))`: tone mapping and sRGB happen first, then the edge filter. Before
+`fxaa(rtt(renderOutput(composite)))`: tone mapping and sRGB happen first, then the edge filter. Before
 r186 the WebGL2 fallback had no geometric AA at all; three r186's GLSL backend can resolve an MSAA
 scene pass (`?renderer=webgl&aa=msaa`), but FXAA is the default there because the fallback is what
 weak GPUs get.
@@ -70,18 +70,28 @@ vertex-shader sway, so swaying leaves can smear. Check it on real hardware befor
 `src/rendering/dynamic-resolution.ts` keeps the GPU frame inside a 14 ms budget by scaling the
 scene pass (`PassNode.setResolutionScale`) between 0.6 and 1.0 of the drawing buffer (whose size
 the tier's `maxPixelRatio` already caps). The input is the GPU frame timer (`gpu-frame-timer.ts`,
-one sample every 30 frames), so it only runs where `timestamp-query` was granted: `?debug`,
-`?graphics=high`, or `?dynres=1`, which also requests the feature. `?dynres=0` turns it off;
-automation never runs it.
+one sample every 12 frames). It is on by default on WebGPU wherever the adapter grants
+`timestamp-query`, which every boot asks for. `?dynres=0` turns it off and stops asking;
+automation and the WebGL2 fallback never run it. The [quality governor](./QUALITY_GOVERNOR.md),
+where it runs, takes over the scale as one of its levers.
 
 - Hysteresis: the scale drops after 2 samples in a row over budget, by what the pixel count says
   (GPU time ∝ scale²), at most 0.15 per step; it rises 0.05 after 6 samples in a row under 70 % of
   the budget. Inside the band nothing moves and the streaks reset.
 - Upscale: with `traa` the resolve is TAA-U (`taau()`), which reconstructs at full resolution from
-  the jittered low-resolution frames; otherwise FSR 1 (`fsr1()`, EASU + RCAS) upscales the scene
-  colour before the composite. Bloom, DoF and GTAO keep reading the scaled scene pass.
+  the jittered low-resolution frames. In every other mode it is FSR 1 (`fsr1()`, EASU + RCAS), last
+  in the chain: the composite is tone mapped, converted and antialiased at the reduced size into a
+  small target, and a second `RenderPipeline` upscales that to the canvas. FSR 1 is made for such
+  an image; its sharpening computes `1 - max(neighbours)`, which is negative on linear HDR
+  highlights. On an HDR display the image is divided by the encoded peak for FSR 1 and multiplied
+  back after it.
+- At scale 1 there is no FSR pass at all: the composite goes straight to the canvas. Both paths
+  exist from the start and `render()` picks one, so nothing is rebuilt when the scale moves. The
+  scene pass has the same `render()` nesting depth in both (Three keys shaders on it), and the
+  boot warmup compiles the path that is not in use (`renderAlternate`).
 - `?debug` shows it on the Post-FX row of the systems budget: `renderScalePct`, the AA mode and the
-  last GPU sample. `window.__candyPostFx` has the same state.
+  last GPU sample. `window.__candyPostFx` has the same state, plus `upscale`: `'fsr1'`, `'taau'` or
+  null at scale 1. `passes` counts FSR 1's three (small image, EASU, RCAS) only while it runs.
 
 ### `?postfx=off`
 

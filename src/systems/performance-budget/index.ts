@@ -40,7 +40,6 @@ export {
   PerformanceBudgetConfig,
   PerformanceMetrics,
   BudgetViolation,
-  AdaptiveSettings,
   DebugOverlayOptions,
   PERFORMANCE_BUDGETS
 } from './performance-budget-types.ts';

@@ -39,6 +39,7 @@ export class DebugPanel {
     private updateInterval: number | null = null;
     private batcherStatsEl: HTMLElement | null = null;
     private fogStatsEl: HTMLElement | null = null;
+    private governorEl: HTMLElement | null = null;
     private systemsBudgetEl: HTMLElement | null = null;
     private frameSystemsSummaryEl: HTMLElement | null = null;
     private frameSystemsListEl: HTMLElement | null = null;
@@ -207,6 +208,22 @@ export class DebugPanel {
         panel.appendChild(systemsBudget);
 
         this.mountFrameSystems(panel);
+
+        const governor = document.createElement('div');
+        governor.style.cssText = `
+      margin-top: 8px;
+      padding: 8px;
+      background: rgba(20, 45, 30, 0.35);
+      border: 1px solid rgba(134, 239, 172, 0.35);
+      border-radius: 4px;
+      font-size: 10px;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      color: #c6f6d5;
+    `;
+        governor.textContent = 'Quality governor: not running';
+        this.governorEl = governor;
+        panel.appendChild(governor);
 
         const fogStats = document.createElement('div');
         fogStats.style.cssText = `
@@ -763,6 +780,7 @@ export class DebugPanel {
         this.updateBatcherStats();
         this.updateSystemsBudget();
         this.updateFrameSystems();
+        this.updateGovernor();
         this.updateFogStats();
         this.updateLodStats();
         this.paintShadowSoftness();
@@ -838,6 +856,11 @@ export class DebugPanel {
         }
 
         this.systemsBudgetEl.textContent = lines.join('\n');
+    }
+
+    private updateGovernor(): void {
+        const governor = window.__qualityGovernor;
+        if (this.governorEl && governor) this.governorEl.textContent = governor.describe();
     }
 
     private updateFogStats(): void {

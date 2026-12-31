@@ -8,6 +8,11 @@
 // bookkeeping/spiral ordering instead of forking a parallel grid.
 import * as THREE from 'three';
 import { CONFIG, getJsHeapUsageRatio } from '../core/config.ts';
+import {
+    markGrassInstances,
+    restoreGrassInstances,
+    type GrassMark,
+} from '../foliage/grass.ts';
 import { optimizedDiscovery } from '../systems/discovery/discovery-optimized.ts';
 import { populatePhysicsGrids } from '../systems/physics/index.ts';
 import {
@@ -17,12 +22,14 @@ import {
     type GridCell,
 } from '../systems/region-manager/region-manager-core.ts';
 import { globalBackgroundProcessor } from '../utils/background-processor.ts';
+import { withSeededStream } from '../utils/seeded-random.ts';
 import { isAuthoredEntity } from './authored-entities.ts';
 import { despawnEntity, isDespawned } from './entity-despawn.ts';
 import { classifyForEviction } from './generation-entity-kinds.ts';
 import { recordGenerationChunk } from '../utils/startup-profiler.ts';
 import { processMapEntity } from './generation-entities.ts';
 import { yieldControl, type WeatherSystem } from './generation-utils.ts';
+import type { IdlePacer } from './idle-pacer.ts';
 import { DEFAULT_MAP_CHUNK_STREAM_SIZE } from './map-chunk-size.ts';
 import type { LoadedCandyMap, LoadedMapEntity, MapChunkIndex } from './map-loader.ts';
 import { animatedFoliage } from './state.ts';
@@ -100,6 +107,17 @@ export class ChunkStreamer {
     private physicsDirty = false;
     private lastPhysicsRebuildAt = 0;
     private disposed = false;
+    /** loadSpawnPlayable() is mid-ring: update() must not claim its cells. */
+    private loadingSpawn = false;
+    /**
+     * Set while the ring is prepared on the start screen: nothing streams and
+     * nothing is discoverable until startStreaming().
+     */
+    private held = false;
+    /** Ring objects waiting for startStreaming() to enter the discovery grid. */
+    private readonly heldDiscovery: THREE.Object3D[] = [];
+    /** Grass as it was before the held ring; dispose() puts it back. */
+    private grassBefore: GrassMark | null = null;
     private spawnReadyCount = 0;
     private maxStreamSpawnMs = 0;
     private hitchCount = 0;
@@ -177,54 +195,101 @@ export class ChunkStreamer {
         radiusChunks = PLAY_SPAWN_RADIUS_CHUNKS,
         maxEntities = DEFAULT_SPAWN_ENTITY_CAP
     ): Promise<number> {
-        const spawnCell = worldToCell(CONFIG.player.spawnX, CONFIG.player.spawnZ, this.chunkSize);
-        const coords = ringCoords(spawnCell.x, spawnCell.z, radiusChunks);
-        let spawned = 0;
-
-        for (const { cx, cz } of coords) {
-            const cell = this.getOrRegisterCell(cx, cz);
-            if (cell.state !== CellState.UNLOADED) continue;
-
-            const ids = cell.assetIds;
-            if (ids.length === 0) {
-                cell.state = CellState.LOADED;
-                continue;
-            }
-            spawned += this.spawnChunkSync(cx, cz, cell, ids);
-            recordGenerationChunk();
-            await yieldControl();
-        }
-
+        const spawned = await this.loadSpawnRing(radiusChunks, null);
+        if (this.disposed) return spawned;
         if (spawned > maxEntities) {
             console.warn(
                 `[ChunkStreamer] Spawn ring spawned ${spawned} entities (cap telemetry ${maxEntities}). Ring is fully ready before control.`
             );
         }
-
-        this.lastCx = spawnCell.x;
-        this.lastCz = spawnCell.z;
-        // Anything that didn't fit the synchronous boot budget still needs to
-        // load even if the player never moves — background-enqueue it now
-        // rather than waiting for a chunk-boundary crossing that may not come.
-        this.enqueueChunkLoads(spawnCell.x, spawnCell.z);
-        this.spawnReadyCount = spawned;
-        this.publishTelemetry();
+        this.startStreaming();
         return spawned;
     }
 
-    private spawnChunkSync(cx: number, cz: number, cell: GridCell, ids: readonly string[]): number {
-        const record = this.recordFor(chunkKey(cx, cz));
-        let count = 0;
-        for (const id of ids) {
-            if (this.spawnedIds.has(id)) continue;
-            const entity = this.loadedMap.getEntityById(id);
-            if (!entity) continue;
-            this.spawnEntity(entity, record, false);
-            count++;
+    /**
+     * Spawn the same ring in `pacer` slices and hold it: call startStreaming()
+     * when the player enters, or dispose() to remove every trace of it.
+     */
+    async prepareSpawnRing(pacer: IdlePacer): Promise<number> {
+        this.held = true;
+        this.grassBefore = markGrassInstances();
+        return this.loadSpawnRing(PLAY_SPAWN_RADIUS_CHUNKS, pacer);
+    }
+
+    /** True from prepareSpawnRing() until startStreaming(). */
+    get isHeld(): boolean {
+        return this.held && !this.disposed;
+    }
+
+    /** Entities in the finished spawn ring. */
+    get spawnRingCount(): number {
+        return this.spawnReadyCount;
+    }
+
+    /** The player is in the world: make the ring discoverable and stream the rest. */
+    startStreaming(): void {
+        this.held = false;
+        this.grassBefore = null;
+        for (const obj of this.heldDiscovery) this.registerDiscovery(obj);
+        this.heldDiscovery.length = 0;
+
+        const spawnCell = worldToCell(CONFIG.player.spawnX, CONFIG.player.spawnZ, this.chunkSize);
+        this.lastCx = spawnCell.x;
+        this.lastCz = spawnCell.z;
+        // Whatever the ring did not cover still needs to load even if the player
+        // never moves — background-enqueue it now rather than waiting for a
+        // chunk-boundary crossing that may not come.
+        this.enqueueChunkLoads(spawnCell.x, spawnCell.z);
+        this.publishTelemetry();
+    }
+
+    private async loadSpawnRing(radiusChunks: number, pacer: IdlePacer | null): Promise<number> {
+        this.loadingSpawn = true;
+        try {
+            const spawnCell = worldToCell(
+                CONFIG.player.spawnX,
+                CONFIG.player.spawnZ,
+                this.chunkSize
+            );
+            const coords = ringCoords(spawnCell.x, spawnCell.z, radiusChunks);
+            let spawned = 0;
+
+            for (const { cx, cz } of coords) {
+                const cell = this.getOrRegisterCell(cx, cz);
+                if (cell.state !== CellState.UNLOADED) continue;
+
+                const ids = cell.assetIds;
+                if (ids.length === 0) {
+                    cell.state = CellState.LOADED;
+                    continue;
+                }
+                const record = this.recordFor(chunkKey(cx, cz));
+                for (const id of ids) {
+                    if (this.spawnedIds.has(id)) continue;
+                    const entity = this.loadedMap.getEntityById(id);
+                    if (!entity) continue;
+                    if (pacer?.shouldPause()) {
+                        await pacer.pause();
+                        // Disposed during the pause: its objects are gone already.
+                        if (this.disposed) return spawned;
+                    }
+                    this.spawnEntity(entity, record, false);
+                    spawned++;
+                }
+                cell.state = CellState.LOADED;
+                this.physicsDirty = true;
+                recordGenerationChunk();
+                if (!pacer) {
+                    await yieldControl();
+                    if (this.disposed) return spawned;
+                }
+            }
+
+            this.spawnReadyCount = spawned;
+            return spawned;
+        } finally {
+            this.loadingSpawn = false;
         }
-        cell.state = CellState.LOADED;
-        this.physicsDirty = true;
-        return count;
     }
 
     private recordFor(key: string): ChunkRecord {
@@ -251,7 +316,11 @@ export class ChunkStreamer {
         const before = animatedFoliage.length;
         const t0 = streamed ? performance.now() : 0;
         try {
-            processMapEntity(entity, this.weatherSystem, { streamed });
+            // Own random stream per entity: under ?seed= the ring comes out the same
+            // whether it was prepared, generated on Enter, or cancelled and redone.
+            withSeededStream(entity.id, () =>
+                processMapEntity(entity, this.weatherSystem, { streamed })
+            );
         } finally {
             this.spawnedIds.add(entity.id);
         }
@@ -269,11 +338,8 @@ export class ChunkStreamer {
     }
 
     private trackSpawnedObject(obj: THREE.Object3D, record: ChunkRecord): void {
-        const objType = obj.userData?.type;
-        if (objType && !this.discoveryRegisteredIds.has(obj.uuid)) {
-            this.discoveryRegisteredIds.add(obj.uuid);
-            optimizedDiscovery.registerObject(obj.position, objType);
-        }
+        if (this.held) this.heldDiscovery.push(obj);
+        else this.registerDiscovery(obj);
 
         const evictionClass = classifyForEviction(obj);
         if (evictionClass === 'never') {
@@ -284,13 +350,22 @@ export class ChunkStreamer {
         }
     }
 
+    private registerDiscovery(obj: THREE.Object3D): void {
+        const objType = obj.userData?.type;
+        if (!objType || this.discoveryRegisteredIds.has(obj.uuid)) return;
+        this.discoveryRegisteredIds.add(obj.uuid);
+        optimizedDiscovery.registerObject(obj.position, objType);
+    }
+
     /**
      * Per-frame hot path. Zero-allocation unless the player has actually
      * crossed a chunk boundary (rare relative to 60fps) — the common case is
      * two Math.floor calls and an equality check.
      */
     update(position: { x: number; z: number }): void {
-        if (this.disposed) return;
+        // Frames run between loadSpawnPlayable()'s yields. With lastCx still unset
+        // this would enqueue the rest of the spawn ring out from under it.
+        if (this.disposed || this.loadingSpawn || this.held) return;
         const cx = Math.floor(position.x / this.chunkSize);
         const cz = Math.floor(position.z / this.chunkSize);
 
@@ -496,6 +571,11 @@ export class ChunkStreamer {
             record.evictable.length = 0;
         }
         this.records.clear();
+        // Grass has no per-blade removal, but a held ring is the only thing that
+        // planted any since the mark.
+        if (this.grassBefore) restoreGrassInstances(this.grassBefore);
+        this.grassBefore = null;
+        this.heldDiscovery.length = 0;
     }
 }
 
@@ -523,6 +603,14 @@ export function setActiveChunkStreamer(streamer: ChunkStreamer | null): void {
     } catch {
         /* non-browser */
     }
+}
+
+/**
+ * True while a spawn ring prepared on the start screen waits for Enter. Systems
+ * that reward being near an entity must skip their frame then.
+ */
+export function isSpawnRingHeld(): boolean {
+    return activeStreamer?.isHeld ?? false;
 }
 
 export function getActiveChunkStreamer(): ChunkStreamer | null {

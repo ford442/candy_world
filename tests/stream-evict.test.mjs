@@ -39,7 +39,9 @@ async function runTests() {
         // Mock LoadedCandyMap
         const mockMap = {
             cells: new Map(),
-            getEntitiesInBounds: () => { return []; }
+            getEntitiesInBounds: () => {
+                return [];
+            },
         };
 
         // Create a mock cell with entities
@@ -53,7 +55,7 @@ async function runTests() {
                 { type: 'candy_debris', id: 'cd1', translation: [4, 0, 2], isBatched: true },
                 { type: 'gem_canopy_tree', id: 'gt1', translation: [3, 0, 3] },
                 { type: 'unknown_batched', id: 'u1', translation: [4, 0, 4], isBatched: true },
-            ]
+            ],
         };
         mockMap.cells.set('0,0', cell);
 
@@ -71,36 +73,44 @@ async function runTests() {
         // We bypass the id checking and directly call load cell
         const record = streamer['recordFor']('0,0');
         for (const entity of cell.entities) {
-             const obj = new THREE.Object3D();
-             obj.userData = { type: entity.type, isBatched: entity.isBatched };
-             obj.position.set(...entity.translation);
-             obj.uuid = entity.id; // give distinct uuid
+            const obj = new THREE.Object3D();
+            obj.userData = { type: entity.type, isBatched: entity.isBatched };
+            obj.position.set(...entity.translation);
+            obj.uuid = entity.id; // give distinct uuid
 
-             if (entity.type === 'gem_canopy_tree') {
-                  gemFruitBatcher.attachToTree(obj, { gemCount: 3 });
-             } else if (entity.type === 'luminous_plant') {
-                  luminousPlantBatcher.register(obj);
-             } else if (entity.type === 'subwoofer_lotus') {
-                  subwooferLotusBatcher.register(obj);
-             } else if (entity.type === 'dandelion') {
-                  dandelionBatcher.register(obj);
-             } else if (entity.type === 'cloud') {
-                 // Fake a cloud proxy registration
-                 obj.userData.cloudScale = 1.0;
-                 CloudBatcher.getInstance().register(obj, { puffCount: 12 });
-             } else if (entity.type === 'fauna') {
-                 FaunaBatcher.getInstance().init();
-                 obj.userData.faunaSpecies = FaunaSpecies.SugarMoth;
-                 obj.userData.slot = FaunaBatcher.getInstance().addInstance(FaunaSpecies.SugarMoth, 3, 0, 2, 'global', 0, 0);
-             } else if (entity.type === 'candy_debris') {
-                 // Debris despawns itself via lifetime, so just registering it to test classification
-                 // Force peekMesh to return something by initiating a burst
-                 CandyDebrisBatcher.getInstance().burst({ count: 1, origin: new THREE.Vector3() });
-             } else if (entity.type === 'unknown_batched') {
-                  // no batcher hook up for unknown
-             }
+            if (entity.type === 'gem_canopy_tree') {
+                gemFruitBatcher.attachToTree(obj, { gemCount: 3 });
+            } else if (entity.type === 'luminous_plant') {
+                luminousPlantBatcher.register(obj);
+            } else if (entity.type === 'subwoofer_lotus') {
+                subwooferLotusBatcher.register(obj);
+            } else if (entity.type === 'dandelion') {
+                dandelionBatcher.register(obj);
+            } else if (entity.type === 'cloud') {
+                // Fake a cloud proxy registration
+                obj.userData.cloudScale = 1.0;
+                CloudBatcher.getInstance().register(obj, { puffCount: 12 });
+            } else if (entity.type === 'fauna') {
+                FaunaBatcher.getInstance().init();
+                obj.userData.faunaSpecies = FaunaSpecies.SugarMoth;
+                obj.userData.slot = FaunaBatcher.getInstance().addInstance(
+                    FaunaSpecies.SugarMoth,
+                    3,
+                    0,
+                    2,
+                    'global',
+                    0,
+                    0
+                );
+            } else if (entity.type === 'candy_debris') {
+                // Debris despawns itself via lifetime, so just registering it to test classification
+                // Force peekMesh to return something by initiating a burst
+                CandyDebrisBatcher.getInstance().burst({ count: 1, origin: new THREE.Vector3() });
+            } else if (entity.type === 'unknown_batched') {
+                // no batcher hook up for unknown
+            }
 
-             streamer['trackSpawnedObject'](obj, record);
+            streamer['trackSpawnedObject'](obj, record);
         }
 
         assert.equal(record.evictable.length, 7, '7 entities should be evictable');
@@ -111,25 +121,50 @@ async function runTests() {
         const slInitialCount = subwooferLotusBatcher.instanceCount;
         const danInitialCount = dandelionBatcher.count;
         const cloudInitialCount = CloudBatcher.getInstance().count;
+        const cloudPuffs = record.evictable.find((o) => o.userData.type === 'cloud').userData
+            .batchCount;
+        assert.ok(cloudPuffs > 0, 'Cloud should be registered');
         const fbInitialCount = FaunaBatcher.getInstance().getTotalCount();
 
         // Move far away to force eviction of 0,0
         streamer['evictFarChunks'](100, 100, 1);
 
-        assert.equal(record.evictable.length, 0, 'Evictable array should be cleared after eviction');
+        assert.equal(
+            record.evictable.length,
+            0,
+            'Evictable array should be cleared after eviction'
+        );
 
-        assert.equal(luminousPlantBatcher.count, lpInitialCount - 1, 'Luminous plant should be evicted');
-        assert.equal(subwooferLotusBatcher.instanceCount, slInitialCount - 1, 'Subwoofer lotus should be evicted');
+        assert.equal(
+            luminousPlantBatcher.count,
+            lpInitialCount - 1,
+            'Luminous plant should be evicted'
+        );
+        assert.equal(
+            subwooferLotusBatcher.instanceCount,
+            slInitialCount - 1,
+            'Subwoofer lotus should be evicted'
+        );
         assert.equal(dandelionBatcher.count, danInitialCount - 1, 'Dandelion should be evicted');
-        assert.equal(CloudBatcher.getInstance().count, cloudInitialCount - 12, 'Cloud should be evicted');
-        assert.equal(FaunaBatcher.getInstance().getTotalCount(), fbInitialCount - 1, 'Fauna should be evicted');
+        assert.equal(
+            CloudBatcher.getInstance().count,
+            cloudInitialCount - cloudPuffs,
+            'Cloud should be evicted'
+        );
+        assert.equal(
+            FaunaBatcher.getInstance().getTotalCount(),
+            fbInitialCount - 1,
+            'Fauna should be evicted'
+        );
 
         // Ensure unknown batched didn't crash and is still in records because permanentCount > 0
         const retainedRecord = streamer['records'].get('0,0');
         assert.ok(retainedRecord, 'Chunk record should be retained for permanent objects');
         assert.equal(retainedRecord.permanentCount, 1, 'Permanent count should still be 1');
 
-        console.log('  ✓ ChunkStreamer load and out-of-range stream-out works without growing matrices');
+        console.log(
+            '  ✓ ChunkStreamer load and out-of-range stream-out works without growing matrices'
+        );
         passed++;
 
         console.log('--- 2. Testing Subwoofer Lotus Swap-With-Last Edge Cases ---');
@@ -150,23 +185,47 @@ async function runTests() {
 
         assert.ok(group1.parent === null, 'Group 1 should be removed from the scene');
         assert.ok(group2.parent !== null, 'Group 2 should still be in the scene (survivor)');
-        assert.strictEqual(subwooferLotusBatcher.recordAt(0)?.group, group2, 'slot 0 must hold the old second group');
+        assert.strictEqual(
+            subwooferLotusBatcher.recordAt(0)?.group,
+            group2,
+            'slot 0 must hold the old second group'
+        );
 
         console.log('  ✓ SubwooferLotus swap-with-last works cleanly');
         passed++;
 
-
-
-
         console.log('--- 3. Testing classifyForEviction guard ---');
         // If classifyForEviction returns 'never' for a known batched type, it's a bug that leaks memory.
         const typesToTest = [
-            'tree', 'shrub', 'willow', 'balloonBush', 'helixPlant', 'accordion_palm', 'floweringTree',
-            'bubbleWillow', 'prismRoseBush', 'helix', 'accordionPalm',
-            'gem_canopy_tree', 'mushroom', 'lanternFlower', 'glass_mushroom',
-            'flower', 'simple_flower', 'fern', 'arpeggio_fern', 'cave',
-            'kick_drum_geyser', 'luminous_plant', 'dandelion', 'waterfall',
-            'subwoofer_lotus', 'glowing_flower', 'sugar_cave', 'night_market_stall', 'cloud'
+            'tree',
+            'shrub',
+            'willow',
+            'balloonBush',
+            'helixPlant',
+            'accordion_palm',
+            'floweringTree',
+            'bubbleWillow',
+            'prismRoseBush',
+            'helix',
+            'accordionPalm',
+            'gem_canopy_tree',
+            'mushroom',
+            'lanternFlower',
+            'glass_mushroom',
+            'flower',
+            'simple_flower',
+            'fern',
+            'arpeggio_fern',
+            'cave',
+            'kick_drum_geyser',
+            'luminous_plant',
+            'dandelion',
+            'waterfall',
+            'subwoofer_lotus',
+            'glowing_flower',
+            'sugar_cave',
+            'night_market_stall',
+            'cloud',
         ];
 
         let neverFailures = 0;
@@ -181,8 +240,8 @@ async function runTests() {
             const chunkKey = '100,100';
             const cellMock = {
                 entities: [
-                    { type: t, id: 'test_obj', translation: [1000, 0, 1000], isBatched: true }
-                ]
+                    { type: t, id: 'test_obj', translation: [1000, 0, 1000], isBatched: true },
+                ],
             };
             const mockMap2 = { cells: new Map() };
             mockMap2.cells.set(chunkKey, cellMock);
@@ -218,7 +277,11 @@ async function runTests() {
             assert.ok(refs.length > 0, `${hostType}: gems should attach`);
             assert.equal(gemTotal(), gemsBefore + refs.length, `${hostType}: gem instances added`);
             assert.equal(despawnEntity(host, null), true, `${hostType}: host should be evictable`);
-            assert.equal(gemTotal(), gemsBefore, `${hostType}: gem fruit should be evicted with its host`);
+            assert.equal(
+                gemTotal(),
+                gemsBefore,
+                `${hostType}: gem fruit should be evicted with its host`
+            );
         }
         console.log('  ✓ Gem fruit evicted with bubble willow / portamento pine hosts');
         passed++;
@@ -239,9 +302,8 @@ async function runTests() {
             unregisterCave: (c) => {
                 const idx = trackedCaves.indexOf(c);
                 if (idx !== -1) trackedCaves.splice(idx, 1);
-            }
+            },
         };
-
 
         waterfallBatcher.add(caveId, new THREE.Vector3(), 5, 2);
 
@@ -269,7 +331,11 @@ async function runTests() {
         assert.equal(waterfallBatcher.count, wfBefore + 1, 'Waterfall should be added to batcher');
 
         assert.equal(despawnEntity(waterfallObj, null), true, 'Waterfall should be evictable');
-        assert.equal(waterfallBatcher.count, wfBefore, 'Waterfall should be removed from batcher via removeInstance');
+        assert.equal(
+            waterfallBatcher.count,
+            wfBefore,
+            'Waterfall should be removed from batcher via removeInstance'
+        );
 
         console.log('  ✓ Waterfall despawn path successful');
         passed++;
@@ -279,15 +345,19 @@ async function runTests() {
         const cloudObj2 = new THREE.Object3D();
         const cloudBatcher = CloudBatcher.getInstance();
         cloudBatcher.init();
-        cloudBatcher.register(cloudObj1, { puffCount: 5 });
-        cloudBatcher.register(cloudObj2, { puffCount: 5 });
+        cloudBatcher.register(cloudObj1, { puffCount: 3 });
+        cloudBatcher.register(cloudObj2, { puffCount: 3 });
 
         assert.equal(cloudBatcher.clouds.length, 2, 'Cloud should have 2 logical counts');
-        assert.equal(cloudBatcher.count, 10, 'Cloud should have 10 puff counts');
+        assert.equal(cloudBatcher.count, 6, 'Cloud should have 6 puff counts');
 
         cloudBatcher.removeInstance(cloudObj1);
-        assert.equal(cloudBatcher.clouds.length, 1, 'Cloud should have 1 logical count after remove');
-        assert.equal(cloudBatcher.count, 5, 'Cloud should have 5 puff counts after remove');
+        assert.equal(
+            cloudBatcher.clouds.length,
+            1,
+            'Cloud should have 1 logical count after remove'
+        );
+        assert.equal(cloudBatcher.count, 3, 'Cloud should have 3 puff counts after remove');
         assert.equal(cloudObj2.userData.batchStart, 0, 'Swapped Cloud batchStart updated');
         console.log('  ✓ CloudBatcher removeInstance successful');
         passed++;
@@ -300,16 +370,27 @@ async function runTests() {
         faunaBatcher.addInstance(0, 0, 0, 0, 'global', 0, 100);
         faunaBatcher.addInstance(0, 0, 0, 0, 'global', 0, 101);
 
-        assert.equal(faunaBatcher.getTotalCount(), faunaBefore + 2, 'Fauna should have 2 more counts');
+        assert.equal(
+            faunaBatcher.getTotalCount(),
+            faunaBefore + 2,
+            'Fauna should have 2 more counts'
+        );
 
         const removedIndex = faunaBatcher['_species'][0].slotOfKey(100);
         faunaBatcher.removeInstance(0, 100);
-        assert.equal(faunaBatcher.getTotalCount(), faunaBefore + 1, 'Fauna should have 1 fewer count after swap');
-        assert.equal(faunaBatcher['_species'][0].slotOfKey(101), removedIndex, 'Swapped Fauna index updated');
+        assert.equal(
+            faunaBatcher.getTotalCount(),
+            faunaBefore + 1,
+            'Fauna should have 1 fewer count after swap'
+        );
+        assert.equal(
+            faunaBatcher['_species'][0].slotOfKey(101),
+            removedIndex,
+            'Swapped Fauna index updated'
+        );
         assert.equal(faunaBatcher['_species'][0].hasKey(100), false, 'Removed Fauna slot unmapped');
         console.log('  ✓ FaunaBatcher swap-with-last successful');
         passed++;
-
     } catch (err) {
         console.error('❌ Test failed!', err);
         process.exit(1);

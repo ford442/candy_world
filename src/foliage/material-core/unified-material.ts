@@ -39,7 +39,7 @@ import {
     uGlitchExplosionCenter,
     uGlitchExplosionRadius,
 } from './shared-resources.ts';
-import { triplanarNoise, perturbNormal, createRimLight } from './tsl-nodes.ts';
+import { triplanarNoise, noiseFootprintFade, perturbNormal, createRimLight } from './tsl-nodes.ts';
 import { $sn, asVec3, colorOf, type MaterialColorNode, type Vec3Node } from './tsl-types.ts';
 
 export interface UnifiedMaterialOptions {
@@ -208,12 +208,16 @@ export function createUnifiedMaterial(
             float(bumpStrength)
         );
 
-        const cavity = smoothstep(0.3, 0.7, surfaceNoise);
+        const cavity = smoothstep(
+            0.3,
+            0.7,
+            $sn(surfaceNoise).mul(noiseFootprintFade(positionLocal, float(noiseScale)))
+        );
         material.colorNode = $sn(material.colorNode).mul(cavity.mul(0.5).add(0.5));
     }
 
     if (animateMoisture) {
-        const wetness = surfaceNoise.mul(0.3);
+        const wetness = $sn(surfaceNoise).mul(0.3);
         material.roughnessNode = $sn(material.roughnessNode).sub(wetness);
     }
 
@@ -262,7 +266,7 @@ export function createUnifiedMaterial(
         // have been in shadow.
         const lightDir = normalize(vec3(0.5, 1.0, 0.5));
         const viewDir = normalize(cameraPosition.sub(positionWorld));
-        const N = $sn(material.normalNode ?? normalWorld);
+        const N = normalWorld;
 
         // 1. Wrap: push light past the terminator instead of around the back.
         const NdotL = dot(N, lightDir);
@@ -319,14 +323,7 @@ export function createUnifiedMaterial(
             // fresnel-weighted tint riding on top of the coat. Small values
             // only — it is emissive and will feed bloom.
             const coatFresnel = float(1.0)
-                .sub(
-                    abs(
-                        dot(
-                            $sn(material.normalNode ?? normalWorld),
-                            normalize(cameraPosition.sub(positionWorld))
-                        )
-                    )
-                )
+                .sub(abs(dot(normalWorld, normalize(cameraPosition.sub(positionWorld)))))
                 .pow(4.0);
             const coatGlow = colorOf(clearcoatTint)
                 .mul(coatFresnel)
@@ -413,12 +410,7 @@ export function createUnifiedMaterial(
 
     if (rimStrength > 0.0) {
         const rimColorNode = colorOf(rimColor);
-        const rimEffect = createRimLight(
-            rimColorNode,
-            float(rimStrength),
-            float(rimPower),
-            material.normalNode as Vec3Node | null
-        );
+        const rimEffect = createRimLight(rimColorNode, float(rimStrength), float(rimPower), null);
 
         material.emissiveNode = $sn(material.emissiveNode ?? color(0x000000)).add(rimEffect);
     }

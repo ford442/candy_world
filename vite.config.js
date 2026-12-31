@@ -275,15 +275,27 @@ export default defineConfig({
                     if (id.includes('/src/foliage/batcher-telemetry.ts')) {
                         return 'telemetry';
                     }
-                    // Import-free rendering leaves (hitch counter, dynamic resolution,
+                    // Import-free rendering leaves (hitch and compile counters, dynamic resolution,
                     // backend checks, viewport sizing): own chunk, so `app` does not grow.
                     if (
                         id.includes('/src/rendering/frame-hitches.ts') ||
+                        id.includes('/src/rendering/light-order.ts') ||
+                        id.includes('/src/rendering/shader-compiles.ts') ||
                         id.includes('/src/rendering/dynamic-resolution.ts') ||
                         id.includes('/src/rendering/renderer-mode.ts') ||
-                        id.includes('/src/rendering/viewport.ts')
+                        id.includes('/src/rendering/viewport.ts') ||
+                        id.includes('/src/rendering/shadow-refresh.ts')
                     ) {
                         return 'render-runtime';
+                    }
+                    // Quality governor: controller, levers and runtime, fetched once
+                    // the loop runs. `quality-governor-lazy.ts` stays in `app`.
+                    if (
+                        id.includes('/src/rendering/quality-governor.ts') ||
+                        id.includes('/src/rendering/quality-levers.ts') ||
+                        id.includes('/src/rendering/quality-governor-runtime.ts')
+                    ) {
+                        return 'quality-governor';
                     }
                     // Device-loss recovery: gpu-context imports it on the first loss only.
                     if (id.includes('/src/rendering/device-recovery.ts')) {

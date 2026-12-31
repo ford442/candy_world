@@ -73,6 +73,7 @@ Confirm flags-off: `pnpm run analyze:bundle` or grep `dist/chunks/app-*.js` for
 | `generative-music` | ~17 KB        | ~6 KB   | first click/key (default) / `enableGenerativeMode()`  |
 | `garden-audio`     | ~6 KB         | ~2 KB   | with `generative-music`, unless `?no_dsp` (the garden DSP host; `docs/MUSIC_GARDEN.md`) |
 | `garden`           | ~11 KB        | ~5 KB   | The first chime tulip / drum puffball built (Music Garden slice B; `docs/MUSIC_GARDEN.md`) |
+| `quality-governor` | ~9 KB         | ~4 KB   | First rendered frame, unless automation or `?governor=0` (`docs/QUALITY_GOVERNOR.md`) |
 | `playlist-ui`      | ~10 KB        | ~3 KB   | Boot (circular with `app`)                            |
 | `awakened`         | ~9 KB         | ~3 KB   | After world load (on by default; `?no_awakened` off)  |
 | `authoring`        | see build     | —       | First **B** (build mode + `TransformControls`)        |
@@ -138,6 +139,7 @@ chunks like this:
 | `systems/weather/*`                                        | `weather`, **except** `weather-types.ts` → `weather-shared`                                |
 | `systems/environment/season-core.ts`                       | `weather-shared` (a leaf `app` and `weather` both read at module top level)                |
 | `systems/awakened/awakened-persistence.ts`                 | `awakened`                                                                                 |
+| `rendering/quality-governor{,-runtime}.ts`, `quality-levers.ts` | `quality-governor` (stub `quality-governor-lazy.ts` stays in `app`; `shadow-refresh.ts` → `render-runtime`) |
 | `systems/composer/*`                                       | `composer` (stub `systems/composer-lazy.ts` and leaf `music-stone-hooks.ts` stay in `app`) |
 | `systems/net/*`, `photo-mode/*`, `save-system/*`           | `net`, `photo-mode`, `save-ui` (stubs stay in `app`, see below)                            |
 | the rest of `systems/` (`environment/`, `awakened/`, `entity-snapshot/`, `music-reactivity/`, `region-manager/`, `discovery/`, `physics/`, loose files) | `app`  |
@@ -191,7 +193,7 @@ post-FX uniforms and explore-camera APIs via `PhotoModeInitOptions`.
 | `gameplay`         | `preloadGameplay()` / abilities                                                  | `src/gameplay/lazy.ts`                               |
 | `save-ui`          | `openSaveMenu`                                                                   | `src/ui/save-menu/lazy.ts`                           |
 | `map-loader`       | map fetch                                                                        | dynamic `import()` from `generation-core.ts`         |
-| `shader-warmup`    | Loading warmup phase                                                             | `deferred-init.ts`                                   |
+| `shader-warmup`    | Boot, spawn-view and deferred shader warmup                                      | `core/main/shader-warmup.ts`, `deferred-init.ts`     |
 | `accessibility-ui` | First accessibility menu open                                                    | `accessibility-menu-lazy.ts`                         |
 
 ## Power-tier loading

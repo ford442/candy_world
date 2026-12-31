@@ -8,6 +8,7 @@ import { uv, distance, vec2, vec3, smoothstep, sin, float, mix, color, Fn } from
 import { PointsNodeMaterial } from 'three/webgpu';
 import { uTime, uAudioHigh } from '../foliage/material-core.ts';
 import { gemCanopyNoteColorNode, BiomeUniforms } from '../systems/biome-uniforms.ts';
+import { activeParticleCount } from '../systems/performance-budget/systems-budget.ts';
 import { isEmscriptenReady } from '../utils/wasm-loader-core.ts';
 import { updateCpuParticlesNative } from '../utils/wasm-particles-cpp.ts';
 import {
@@ -41,6 +42,9 @@ export class CPUParticleSystem {
     private center: THREE.Vector3;
     private sizeRange: { min: number; max: number };
     private buffers: CpuParticleBuffers;
+    /** The first `activeCount` slots of `buffers`; rebuilt only when density changes. */
+    private activeBuffers: CpuParticleBuffers;
+    private activeCount: number;
     private config: ComputeParticleConfig;
     private attractors: readonly ParticleAttractor[] = [];
     private nextSpawnIndex = 0;
@@ -67,6 +71,8 @@ export class CPUParticleSystem {
             colors: this.colors,
             seeds: this.seeds,
         };
+        this.activeBuffers = this.buffers;
+        this.activeCount = this.count;
 
         const respawnParams = this.getRespawnParams();
         for (let i = 0; i < this.count; i++) {
@@ -135,7 +141,7 @@ export class CPUParticleSystem {
     ): CpuParticleSimParams {
         return {
             type: this.type,
-            count: this.count,
+            count: this.activeCount,
             deltaTime,
             centerX: this.center.x,
             centerY: this.center.y,
@@ -239,8 +245,10 @@ export class CPUParticleSystem {
         size?: number;
         seed?: number;
     }): number {
-        const i = this.nextSpawnIndex;
-        this.nextSpawnIndex = (this.nextSpawnIndex + 1) % this.count;
+        // Only drawn slots, so a burst stays visible at a lower density.
+        const active = this.activeSlots();
+        const i = this.nextSpawnIndex % active;
+        this.nextSpawnIndex = (i + 1) % active;
         const idx = i * 3;
 
         this.positions[idx] = options.position.x;
@@ -260,21 +268,49 @@ export class CPUParticleSystem {
         return i;
     }
 
+    /** Slots in use at the current particle density. */
+    private activeSlots(): number {
+        return this.config.keepAllSlots ? this.count : activeParticleCount(this.count);
+    }
+
+    /** Simulate and draw only the first `count` slots. */
+    private setActiveCount(count: number): void {
+        if (count === this.activeCount) return;
+        // A retired slot keeps its life: clear it, or an old burst comes back
+        // when the density does. Continuous types respawn from zero.
+        if (count < this.activeCount) this.lives.fill(0, count, this.activeCount);
+        this.activeCount = count;
+        // The native kernel copies whole arrays, so it gets views of the live part.
+        this.activeBuffers =
+            count === this.count
+                ? this.buffers
+                : {
+                      positions: this.positions.subarray(0, count * 3),
+                      velocities: this.velocities.subarray(0, count * 3),
+                      lives: this.lives.subarray(0, count),
+                      sizes: this.sizes.subarray(0, count),
+                      colors: this.colors.subarray(0, count * 4),
+                      seeds: this.seeds.subarray(0, count),
+                  };
+        this.mesh.geometry.setDrawRange(0, count * 6);
+    }
+
     // ⚡ OPTIMIZATION: Batched attractor application and quad expansion into a single
     // pass over the particle array, eliminating function call overhead and multiple loops.
     update(deltaTime: number, playerPosition: THREE.Vector3, audioData: ParticleAudioData): void {
+        this.setActiveCount(this.activeSlots());
         const posAttr = this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
         const quadPositions = posAttr.array as Float32Array;
         const now = Date.now();
         const simParams = this.buildSimParams(deltaTime, playerPosition, audioData, now);
 
-        if (isEmscriptenReady() && updateCpuParticlesNative(this.buffers, simParams)) {
+        if (isEmscriptenReady() && updateCpuParticlesNative(this.activeBuffers, simParams)) {
             // Native path handled simulation; only expand quads below.
         } else {
-            simulateCpuParticles(this.buffers, simParams);
+            simulateCpuParticles(this.activeBuffers, simParams);
         }
 
-        const count = this.count;
+        const count = this.activeCount;
         const attractors = this.attractors;
         const numAttractors = attractors.length;
         const positions = this.positions;

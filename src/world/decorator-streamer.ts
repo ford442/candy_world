@@ -4,6 +4,7 @@
  * decorator on Enter. Explore still queues everything immediately.
  */
 import { getStartupCapabilities } from '../core/startup/capabilities.ts';
+import { populatePhysicsGrids } from '../systems/physics/index.ts';
 import { globalBackgroundProcessor } from '../utils/background-processor.ts';
 import type { WeatherSystem } from './generation-utils.ts';
 import {
@@ -188,6 +189,8 @@ function enqueueSection(section: DecoratorSection): void {
                     }
                     break;
             }
+            // A section loaded on approach lands after the boot-time rebuild.
+            populatePhysicsGrids();
         },
     });
 }
